@@ -85,34 +85,29 @@ test('isolasi pohon: orang dan varian pohon lain tidak ditemukan', async () => {
   assert.deepEqual(await searchPeople(e.db, { treeId: 't2', actorId: 'admin', query: 'ahmad', now: T0 }), { ok: false, code: 'forbidden' });
 });
 
-test('privasi: tanggal tersembunyi tidak tampil, tahun tersembunyi pun tidak; hasil tidak memuat tanggal lengkap', async () => {
+test('V1: hasil hanya memuat tahun, tidak pernah tanggal lengkap; pengaturan lama "tersembunyi" tidak berlaku', async () => {
   const e = env();
   for (const who of ['viewer', 'admin', 'owner']) {
     const r = await find(e, 'rahasia', who);
-    assert.deepEqual(r.results[0].birth, { precision: 'hidden', year: null }, who);
-    const s = JSON.stringify(r);
-    assert.ok(!s.includes('1990'), `${who} bocor`);
+    assert.deepEqual(r.results[0].birth, { precision: 'year', year: 1990 }, who);
   }
   for (const who of ['viewer', 'contrib', 'admin', 'owner']) {
-    const s = JSON.stringify(await find(e, '', who)) + JSON.stringify(await find(e, 'kecil', who)) + JSON.stringify(await find(e, 'ahmad', who));
+    const s = JSON.stringify(await find(e, '', who)) + JSON.stringify(await find(e, 'kecil', who)) + JSON.stringify(await find(e, 'ahmad', who)) + JSON.stringify(await find(e, 'rahasia', who));
     assert.ok(!/\d{4}-\d{2}-\d{2}/.test(s), `${who} tanggal lengkap bocor`);
   }
 });
 
-test('privasi: dewasa belum memilih hanya tahun; anak di bawah 18 tahun saja untuk semua peran; tanggal meninggal terlihat tahunnya', async () => {
+test('hasil hanya tahun untuk dewasa dan anak, semua peran; tanggal meninggal terlihat tahunnya', async () => {
   const e = env();
   assert.deepEqual((await find(e, 'ahmad', 'viewer')).results[0].birth, { precision: 'year', year: 1962 });
   for (const who of ['viewer', 'admin']) assert.deepEqual((await find(e, 'kecil', who)).results[0].birth, { precision: 'year', year: 2018 }, who);
   assert.deepEqual((await find(e, 'siti')).results[0].death, { precision: 'year', year: 2020 });
 });
 
-test('privasi: orang yang tertaut ke profilnya sendiri melihat tahunnya, orang lain tidak', async () => {
+test('V1: tahun sama untuk semua, tertaut atau tidak', async () => {
   const e = env();
   e.sqlite.exec("INSERT INTO account_person_links(tree_id,account_id,person_id,status) VALUES ('t1','viewer','e','active')");
-  assert.equal((await find(e, 'rahasia', 'viewer')).results[0].birth.year, 1990);
-  assert.equal((await find(e, 'rahasia', 'contrib')).results[0].birth.year, null);
-  e.sqlite.exec("UPDATE account_person_links SET status='pending'");
-  assert.equal((await find(e, 'rahasia', 'viewer')).results[0].birth.year, null);
+  for (const who of ['viewer', 'contrib', 'admin', 'owner']) assert.equal((await find(e, 'rahasia', who)).results[0].birth.year, 1990, who);
 });
 
 test('pencarian tidak mencocokkan tanggal sama sekali', async () => {

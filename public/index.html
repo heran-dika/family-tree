@@ -180,13 +180,25 @@ details.mr.na>summary{cursor:default}details.mr.na>summary::after{content:''}
 .hmb{border:0;background:none;color:var(--ink);font:700 calc(14px*var(--ts,1)) Inter,system-ui,sans-serif;min-height:44px;padding:0;display:flex;align-items:center;gap:6px;cursor:pointer}
 .pl.pq{width:34px;padding:0;border-radius:50%}
 details.mr>summary>div{flex:1;min-width:0}
+.sk{border-radius:10px;background:linear-gradient(90deg,#f1dcdf 25%,#f9eaec 50%,#f1dcdf 75%);background-size:200% 100%;animation:sh 1.4s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.sk{animation:none}}
+.offb{flex:none;background:var(--ink);color:var(--bg);font-size:calc(12px*var(--ts,1));font-weight:600;text-align:center;padding:4px 8px}
+.tapb{display:none;margin-top:6px}
+html[data-tap="1"] .tapb{display:grid}
+html[data-tap="1"] .sl{display:none}
+.tsw{min-height:44px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:flex-start}
+#tn::after{content:' ▾'}
+.tsr{display:flex;gap:8px;align-items:center}.tsr .ch{width:48px;padding:0;flex:none}
+.bellb{width:44px;height:44px;flex:none}.rw .tsw{min-width:0}
 </style>
 </head>
 <body>
 <div id="app">
+<div class="offb" id="ob" hidden>Tidak ada koneksi. Perubahan belum bisa disimpan.</div>
 <section id="v-pohon" class="vs">
 <header>
-<div class="rw"><h1 id="tn"></h1><button class="pill" id="pc" data-act="pend" hidden>0 menunggu</button></div>
+<div class="rw"><button class="ch tsw" id="tn" data-act="swo" aria-label="Ganti pohon"></button><button class="pill" id="pc" data-act="pend" hidden>0 menunggu</button><button class="rb bellb" id="bln" data-act="nto" aria-label="Notifikasi"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg><i></i></span></button></div>
 
 <p class="m" style="margin:0">Ketuk orang untuk mengedit. Geser dan cubit untuk menjelajah.</p><p class="m" id="bn" style="margin:0"></p>
 </header>
@@ -225,7 +237,7 @@ FITUR PROTOTYPE2 YANG KIRA-KIRA BELUM ADA DI BACKEND (UI tetap tampil, tapi data
   5. Ubah status/tahun pasangan (spApply, cpe di doEdit) dan tahun cerai/tanggal nikah saat tambah pasangan: belum ada aksi update, nama field end_year belum diketahui.
   6. Ubah orang tua lewat dropdown (f.par di doEdit): belum ada aksi update/hapus parent_child.
   7. Hapus orang (delok): belum ada kind/endpoint hapus. Di app.html pun hanya lokal.
-  8. Persetujuan perubahan (slider geser, resolve): belum tersambung. Server membalas needs_proposal untuk non-owner.
+  8. [SELESAI 29 Nov] Persetujuan perubahan tersambung ke /proposals; kartu hantu digambar dari usulan pending (loadSv, ghosts, decideP).
   9. "Isi identitas" placeholder: belum diketahui apakah person_edit boleh mengosongkan is_placeholder.
  10. "Orang tua lainnya" saat tambah anak: dikirim sebagai 2 edge parent_child (aksi yang sudah ada), tanpa membuat partnership.
 Akibat: setelah reload() data poin 1-3 hilang dari layar karena adopt() hanya membaca yang dikembalikan server.
@@ -234,14 +246,11 @@ TAMBAHAN index_3 (UI dulu, backend menyusul):
      Yang dibutuhkan server: (a) izinkan semua anggota membaca /members; (b) untuk non-Owner/Admin kirim HANYA anggota ber-peran owner/admin, dan hanya nama + peran (tanpa email, guest, sessionExpiresAt). UI juga menyaring dan menyembunyikan itu, tapi itu bukan penegakan privasi (V2);
      (c) kirim memberCount di /api/trees untuk Owner/Admin supaya header "Anggota (N)" tampil tanpa request per pohon. Non-manager melihat "Pengelola (N)" dari hasil /members. Sesuai A1 (hanya nama Owner/Admin yang terlihat), jadi tidak butuh keputusan PRD baru.
  12. Tombol "Undang orang" di Home hanya untuk Owner (mengikuti kode lama). PRD A6 bilang Owner/Admin: selisih belum diputuskan.
- 13. Privasi tanggal lahir (V1/P1-5, versi 2 pilihan): centang "Tampilkan tanggal lahir lengkap" di form Ubah data. Disimpan hanya di memori sesi (S.bvs), TIDAK dikirim ke server dan hilang saat reload.
-     Server butuh: field per orang birth_visibility ('full'|'year', bawaan 'year'), hanya bisa diubah oleh akun yang tertaut ke profil itu (U8) dan sudah dewasa; filter baca (V2) memotong ke tahun saja bila 'year' atau umur <18 (Owner/Admin/wali tetap melihat penuh untuk anak).
-     UI mengunci centang bila bukan profil sendiri (S.me) atau umur <18 (hitungan kasar: tahun sekarang - tahun lahir). Tampilan tanggal di sheet profil belum dibatasi di klien, harus dibatasi server.
 
 ================================================================================================= */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const S={role:'viewer',focus:null,sel:null,ui:null,form:null,z:1,x:0,y:0,tog:new Set(),up:0,me:null,hist:[],rej:null,rejText:'',hint:null,fs:false,path:false,anchor:null,n:0,props:[],log:[],tab:'beranda',tr:null,ts:1,lang:'id',tid:null,tname:'',boot:false,jn:null,jc:'',jm:'',pend:[],reqs:[],codeSt:null,code:null,acc:undefined,trees:null,busy:false,nt:'',ns:null,cg:'',authErr:null,hmem:{},hx:{},hb:{},bvs:{},people:{},par:[],sp:[]};
+const S={role:'viewer',focus:null,sel:null,ui:null,form:null,z:1,x:0,y:0,tog:new Set(),up:0,me:null,hist:[],rej:null,rejText:'',hint:null,fs:false,path:false,anchor:null,n:0,props:[],log:[],tab:'beranda',tr:null,ts:1,lang:'id',tid:null,tname:'',boot:false,jn:null,jc:'',jm:'',pend:[],reqs:[],codeSt:null,code:null,acc:undefined,trees:null,busy:false,nt:'',ns:null,cg:'',authErr:null,hmem:{},hx:{},hb:{},sv:[],pmap:{},at:'',lastPending:false,people:{},par:[],sp:[]};
 const GH={};
 const P=id=>S.people[id]||GH[id];
 const uniq=a=>[...new Set(a)];
@@ -455,6 +464,7 @@ const pdata=f=>{const B=dt(f.year,f.bmo,f.bda,f.ap),W=f.dd?dt(f.dyear,f.wmo,f.wd
 function tree(){
 if(!S.tid)return null;
 if(S.focus&&S.acc&&P(S.focus)&&!P(S.focus).shadow)lsSet(lastKey(S.tid),S.focus);
+BT=new Set(bdays(0).map(x=>x.id));
 const L=layout(),{pos,nodes,roots,areas,W,H,V,GS,PI,pm,lvl,frow}=L;let sv='',hl='',cd='',bd='';
 const SP=16,LV=22,cx=i=>pos[i].x+W/2,isOn=i=>pm&&PI.on.has(i),SIc={},si=id=>id in SIc?SIc[id]:(SIc[id]=sibInfo(id));
 const PAT={adopsi:'10 5',tiri:'2 5',wali:'10 4 2 4'};let LN2=0;const ML={},FARP={};
@@ -509,7 +519,7 @@ let top='';if(S.sel&&!pm){const own=S.par.find(l=>l.c===S.sel&&l.p===id),kid=S.p
 if(isA)top='Acuan';else if(pth2){const d=lvl[id]-lvl[S.anchor];top=d<0?`${-d} gen. di atas`:d>0?`${d} gen. di bawah`:'Segenerasi';}
 const cl=['card',id===S.focus&&'f',p.pend&&'p',p.u&&'u',(p.ghost||p.shadow)&&'gh',id===S.sel&&'sel',isA&&'ank',pth2&&'pth',S.hint&&S.hint.has(id)&&'hint'].filter(Boolean).join(' ');
 const sb=p.ghost?null:si(id),tg=[rl&&id!==S.focus&&(TG[rl.t]||rl.t),ptag[id]].filter(Boolean).join(', ');
-cd+=`<button class="${cl}" data-act="${p.shadow?'jump':'sel'}" data-id="${p.shadow||id}" data-k="${id}" style="left:${q.x}px;top:${q.y}px;width:${W}px;height:${q.h}px"><span>${esc(p.n)}</span><small>${p.ghost?'':p.g==='L'?'<b class="sx m" aria-label="Laki-laki">♂</b> ':p.g==='P'?'<b class="sx f" aria-label="Perempuan">♀</b> ':''}${p.shadow?'↗ kartu asli':p.pend?'Menunggu':sub(p)}</small>${sb?`<em class="no" title="Anak ke-${sb.n} dari ${sb.N}">${sb.n}</em>`:''}${top?`<em class="tag">${top}</em>`:''}${tg?`<em class="tag bt"${FARP[id]?` data-act="jump" data-id="${FARP[id]}"`:''}>${tg}${FARP[id]?' ↗':''}</em>`:''}</button>`;});
+cd+=`<button class="${cl}" data-act="${p.shadow?'jump':'sel'}" data-id="${p.shadow||id}" data-k="${id}" style="left:${q.x}px;top:${q.y}px;width:${W}px;height:${q.h}px"><span>${esc(p.n)}</span><small>${p.ghost?'':p.g==='L'?'<b class="sx m" aria-label="Laki-laki">♂</b> ':p.g==='P'?'<b class="sx f" aria-label="Perempuan">♀</b> ':''}${p.shadow?'↗ kartu asli':p.pend?'Menunggu':csub(p,id)}</small>${sb?`<em class="no" title="Anak ke-${sb.n} dari ${sb.N}">${sb.n}</em>`:''}${top?`<em class="tag">${top}</em>`:''}${tg?`<em class="tag bt"${FARP[id]?` data-act="jump" data-id="${FARP[id]}"`:''}>${tg}${FARP[id]?' ↗':''}</em>`:''}</button>`;});
 sv=hop(sv,sv);hl=hop(hl,sv);
 const stg=$('#stage');stg.style.cssText=`width:${L.cw}px;height:${L.ch}px;transform:translate(${S.x}px,${S.y}px) scale(${S.z});transform-origin:0 0`;
 stg.innerHTML=bd+`<svg width="${L.cw}" height="${L.ch}" aria-hidden="true">${sv}<g class="hl">${hl}</g></svg>`+cd;
@@ -538,64 +548,81 @@ let SD=null,slm=0;
 document.addEventListener('pointerdown',e=>{const th=e.target.closest&&e.target.closest('.sl-th');if(!th)return;const tr=th.parentElement;SD={th,tr,x0:e.clientX,mx:(tr.clientWidth-th.offsetWidth)/2-4,dx:0,id:th.dataset.id};try{th.setPointerCapture(e.pointerId);}catch(x){}th.style.transition='none';});
 document.addEventListener('pointermove',e=>{if(!SD)return;const dx=Math.max(-SD.mx,Math.min(SD.mx,e.clientX-SD.x0)),p=dx/SD.mx;SD.dx=dx;if(Math.abs(dx)>6)slm=Date.now();SD.th.style.transform='translateX('+dx+'px)';SD.th.dataset.d=p<=-.75?'a':p>=.75?'r':'';SD.tr.style.setProperty('--p',p.toFixed(2));});
 // slider approval: id 'J:<idPermintaan>' = permintaan bergabung, selain itu = usulan perubahan pohon
-const slYes=id=>{if(String(id)[0]==='J'){const r=String(id).slice(2);decideReq(r+'|approve|'+((S.jrole||{})[r]||'viewer'));}else resolve(+id,true);};
-const slNo=id=>{if(String(id)[0]==='J'){S.jrej=String(id).slice(2);S.jrt='';hdr();}else{S.rej=+id;S.rejText='';hdr();sheet();}};
+const slYes=id=>{if(String(id)[0]==='J'){const r=String(id).slice(2);decideReq(r+'|approve|'+((S.jrole||{})[r]||'viewer'));}else decideP(String(id).slice(2),'approve');};
+const slNo=id=>{if(String(id)[0]==='J'){S.jrej=String(id).slice(2);S.jrt='';hdr();}else{S.rej=String(id).slice(2);S.rejText='';hdr();}};
 const sEnd=()=>{if(!SD)return;const{th,tr,mx,dx,id}=SD;SD=null;if(Math.abs(dx)>=.75*mx){if(dx<0)slYes(id);else slNo(id);return;}th.style.transition='transform .2s ease';th.style.transform='';th.dataset.d='';tr.style.setProperty('--p',0);};
 document.addEventListener('pointerup',sEnd);document.addEventListener('pointercancel',sEnd);
 document.addEventListener('keydown',e=>{const th=e.target.closest&&e.target.closest('.sl-th');if(!th)return;if(e.key==='ArrowLeft'){e.preventDefault();slYes(th.dataset.id);}else if(e.key==='ArrowRight'){e.preventDefault();slNo(th.dataset.id);}});
 let tm,hT;function toast(t){const e=$('#tt');e.textContent=t;e.className='o';clearTimeout(tm);tm=setTimeout(()=>e.className='',2200);}
-function hdr(){views();bnr();$('#pc').textContent=S.props.length+' menunggu';document.querySelectorAll('[data-act=role]').forEach(b=>{const on=b.dataset.id===S.role;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});}
+function hdr(){views();bnr();$('#pc').textContent=pendN()+' menunggu';document.querySelectorAll('[data-act=role]').forEach(b=>{const on=b.dataset.id===S.role;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});}
 const nz=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const slistR=()=>{const q=nz(S.sq).trim();if(!q)return '<div class="m" style="padding:8px">Ketik nama atau nama panggilan.</div>';
-const r=Object.keys(S.people).map(i=>{const p=P(i),a=nz(p.n),b=nz(p.nk),ia=a.indexOf(q);return{i,p,nick:ia<0&&b.includes(q),s:ia>=0?(a.split(' ').some(w=>w.startsWith(q))?0:1):b.includes(q)?2:9};}).filter(x=>x.s<9).sort((x,y)=>x.s-y.s||x.p.n.localeCompare(y.p.n,'id'));
+const r=Object.keys(S.people).filter(i=>!S.people[i].pend).map(i=>{const p=P(i),a=nz(p.n),b=nz(p.nk),ia=a.indexOf(q);return{i,p,nick:ia<0&&b.includes(q),s:ia>=0?(a.split(' ').some(w=>w.startsWith(q))?0:1):b.includes(q)?2:9};}).filter(x=>x.s<9).sort((x,y)=>x.s-y.s||x.p.n.localeCompare(y.p.n,'id'));
 if(!r.length)return '<div class="m" style="padding:8px">Tidak ada hasil. Cari orang tua atau pasangannya, lalu tambahkan dari profilnya.</div>';
 return r.slice(0,40).map(({i,p,nick})=>`<button class="ex rs" data-act="spick" data-id="${i}"><span class="av sm" aria-hidden="true">${esc(p.n[0])}</span><span><b>${esc(p.n)}</b><small>${sub(p)}${nick?' · panggilan: '+esc(p.nk):''}${p.pend?' · Menunggu':''}</small></span></button>`).join('')+(r.length>40?`<div class="m" style="padding:8px">${r.length} hasil, 40 teratas ditampilkan. Persempit pencarian.</div>`:'');};
 function shSearch(){return `<div class="rw"><div class="t">Cari orang</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div><label for="sq">Nama atau nama panggilan</label><input id="sq" type="search" autocomplete="off" value="${esc(S.sq||'')}"><div id="sl" class="c" style="padding:4px;max-height:min(50vh,360px);overflow:auto">${slistR()}</div>`;}
 const nm=a=>a.length?a.map(i=>esc(P(i).n)).join(', '):'—';
 function shPh(){const p=P(S.sel);return `<div class="rw"><div class="t">Orang tua belum diketahui</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div><div class="m"><b>${esc(p.n)}</b></div><div class="m">Profil kosong dibuat dulu. Identitasnya bisa diisi kapan saja tanpa memutus relasi.</div><div class="g2"><button class="b" data-act="phmk" data-id="L">Ayah</button><button class="b" data-act="phmk" data-id="P">Ibu</button></div><button class="b o2" data-act="back">Batal</button>`;}
-function shPerson(){const id=S.sel,p=P(id),o=S.role==='owner',v=S.role==='viewer',sb=sibInfo(id);
+function shPerson(){const id=S.sel,p=P(id),o=S.role==='owner',v=S.role==='viewer',sb=sibInfo(id),pm=p.pend&&S.pmap[id],gh=!!pm,gm=gh&&pm.mine;
 const st=p.pend?'Menunggu persetujuan':p.u?'Belum diketahui':p.c?'Sudah dikonfirmasi keluarga':'Belum diverifikasi';
 return `<div class="rw"><div class="rw" style="justify-content:flex-start;gap:10px"><div class="av" aria-hidden="true">${esc(String(p.n||'?')[0])}</div><div><div class="t">${esc(p.n)}</div><div class="m">Lahir ${p.u?'?':fdate(p.y,p.bd,p.ap)}${(p.w||p.dd)?' · Wafat '+fdate(p.w,p.wd,p.wa):''} · ${st} · ${p.g==='L'?'Laki-laki':p.g==='P'?'Perempuan':'jenis kelamin belum diisi'}</div></div></div><button class="x" data-act="close" aria-label="Tutup">✕</button></div>
 ${sb?`<div class="m"><b>Anak ke-${sb.n} dari ${sb.N}</b> (urut tahun lahir)</div>`:''}${p.sn?`<div class="m"><b>Sumber:</b> ${esc(p.sn)}</div>`:''}<div class="m"><b>Orang tua:</b> ${plist(id)}${famHtml(id)}</div>
-${p.ph&&!v?'<button class="b" data-act="edit">Isi identitas</button>':''}<div class="g2"><button class="b" data-act="focus">Jadikan fokus</button><button class="b o2" data-act="anchor">Jadikan acuan</button></div>
-${v?'<button class="b o2" data-act="trace">Telusuri hubungan</button>':`<div class="g2"><button class="b o2" data-act="edit">${o?'Ubah data':'Ajukan perubahan'}</button><button class="b o2" data-act="trace">Telusuri hubungan</button></div>`}
-${v?'':`<div class="h">Tambah relasi</div>
+${p.ph&&!v&&!gh?'<button class="b" data-act="edit">Isi identitas</button>':''}<div class="g2"><button class="b" data-act="focus">Jadikan fokus</button><button class="b o2" data-act="anchor">Jadikan acuan</button></div>
+${gh?'':v?'<button class="b o2" data-act="trace">Telusuri hubungan</button>':`<div class="g2"><button class="b o2" data-act="edit">${o?'Ubah data':'Ajukan perubahan'}</button><button class="b o2" data-act="trace">Telusuri hubungan</button></div>`}
+${v||(gh&&!gm)?'':`<div class="h">Tambah relasi</div>
 <div class="g3"><button class="b o2" data-act="add" data-id="parent">+ Orang tua</button><button class="b o2" data-act="add" data-id="spouse">+ Pasangan</button><button class="b o2" data-act="add" data-id="child">+ Anak</button></div>
-${parOf(id).length?'':'<button class="b o2" data-act="ph">Orang tua belum diketahui</button>'}<div class="m">${S.boot&&o?'Anda satu-satunya pengelola, jadi semua perubahan langsung tersimpan.':'Perubahan yang perlu persetujuan Admin lain belum bisa disimpan di versi ini.'}</div>
-<button class="b o2" data-act="del" style="color:#b42318;border-color:#b42318">${S.role==='contributor'?'Ajukan hapus orang ini':'Hapus orang ini'}</button>`}`;}
+${parOf(id).length?'':'<button class="b o2" data-act="ph">Orang tua belum diketahui</button>'}<div class="m">${S.boot&&o?'Anda satu-satunya pengelola, jadi semua perubahan langsung tersimpan.':'Perubahan yang perlu persetujuan dikirim sebagai pengajuan ke Owner atau Admin.'}</div>
+${gh?`<button class="b o2 dg" data-act="pcancel" data-id="${pm.id}">Batalkan pengajuan</button>`:`<button class="b o2" data-act="del" style="color:#b42318;border-color:#b42318">${S.role==='contributor'?'Ajukan hapus orang ini':'Hapus orang ini'}</button>`}`}`;}
 function shForm(){const f=S.form,p=P(f.of),e=f.k==='edit',pd=e?!['owner','admin'].includes(S.role):willPend(f.k),open=e||f.more,
 pedit=(t,d)=>{const bad=new Set([f.of,...desc(f.of)]),bA=new Set([...bad,d.sI].filter(Boolean)),bI=new Set([...bad,d.sA].filter(Boolean));
 return `<label>${TL2[t]}</label><div class="g2"><div><label for="pa-${t}">Ayah</label><select id="pa-${t}" class="pes" data-pe="${t}|A">${popts(d.sA,d.sI,bA)}</select></div><div><label for="pi-${t}">Ibu</label><select id="pi-${t}" class="pes" data-pe="${t}|I">${popts(d.sI,d.sA,bI)}</select></div></div>${cpHtml(d)}`;},
 cpHtml=d=>{const r=d.sA&&d.sI?lnk(d.sA,d.sI):null;if(!r||r.pend)return'';const ri=S.sp.indexOf(r),c=cpGet(f,ri);return `<label>Hubungan ${esc(P(d.sA).n)} dan ${esc(P(d.sI).n)}</label><div class="cr">${[['menikah','Menikah'],['cerai','Cerai'],['tidak','Tidak diketahui']].map(([v,l])=>`<button class="ch${c.t===v?' on':''}" data-act="cps" data-id="${ri}|${v}" aria-pressed="${c.t===v}">${l}</button>`).join('')}</div>${dfield('cp'+ri,'n',c,'Tahun nikah (opsional)')}${c.t==='cerai'?dfield('cp'+ri,'c',c,'Tahun cerai (opsional)'):''}`;},
 c2=f.k==='child'&&f.ty!=='tiri'&&p2opts(f.of,f.ty,null).length>0;
 return `<div class="rw"><div class="t">${e?(p.ph?'Isi identitas ':S.role==='owner'?'Ubah data ':'Ajukan perubahan ')+esc(p.n):'Tambah '+LB[f.k]+' untuk '+esc(p.n)}</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div>
-${f.kids&&f.kids.length>1?`<div class="m">Berlaku untuk ${f.kids.length} anak: ${f.kids.map(k=>esc(P(k).n)).join(', ')}</div>`:''}<label for="fn">Nama utama</label><input id="fn" value="${esc(f.name)}" autocomplete="off">
+${f.kids&&f.kids.length>1?`<div class="m">Berlaku untuk ${f.kids.length} anak: ${f.kids.map(k=>esc(P(k).n)).join(', ')}</div>`:''}${!e&&p.pend?`<div class="warn">Kalau ${esc(p.n)} ditolak, kartu ini ikut ditolak.</div>`:''}<label for="fn">Nama utama</label><input id="fn" value="${esc(f.name)}" autocomplete="off">
 ${roleBlock(f)}
 ${f.k==='spouse'?`<label>Status hubungan</label><div class="cr">${[['menikah','Menikah'],['cerai','Cerai']].map(([v,l])=>`<button class="ch${f.ss===v?' on':''}" data-act="ss" data-id="${v}" aria-pressed="${f.ss===v}">${l}</button>`).join('')}</div>${(f.rel=f.rel||relInit({}),'')}${dfield('rel','n',f.rel,'Tahun nikah (opsional)')}${f.ss==='cerai'?dfield('rel','c',f.rel,'Tahun cerai (opsional)'):''}`:''}
 ${f.k==='parent'||f.k==='child'?`<label>Jenis hubungan</label><div class="cr">${TY.map(([v,l])=>`<button class="ch${f.ty===v?' on':''}" data-act="ty" data-id="${v}" aria-pressed="${f.ty===v}"${tyOff(f.k,f.of,v)?' disabled':''}>${f.k==='child'?CL[v]:l}</button>`).join('')}</div>${tyNote(f)}`:''}
 ${c2?`<label for="p2s">Orang tua lainnya</label><select id="p2s">${popts(f.p2||'',f.of,new Set([f.of]))}</select>`:''}
 ${open?`
 <label>Jenis kelamin (opsional)</label><div class="cr">${[['L','<b class="sx m" aria-hidden="true">♂</b> Laki-laki'],['P','<b class="sx f" aria-hidden="true">♀</b> Perempuan'],['','Tidak diisi']].map(([v,l])=>`<button class="ch${(f.g||'')===v?' on':''}" data-act="gd" data-id="${v}" aria-pressed="${(f.g||'')===v}"${gDis(f,v)?' disabled':''}>${l}</button>`).join('')}</div><div class="m">Hanya dipakai untuk urutan pasangan di pohon.</div>
-<label>Tahun lahir (opsional)</label><div class="rw" style="gap:8px"><button class="df${S.wo==='f:b'?' on':''}" data-act="dopen" data-id="f:b" aria-expanded="${S.wo==='f:b'}" aria-label="Tahun lahir">${dshort(f.year,f.bmo,f.bda)}<span aria-hidden="true">▾</span></button><button class="pl${f.ap?' on':''}" data-act="apb" aria-pressed="${!!f.ap}"${f.year?'':' disabled'}>${f.ap?'<span aria-hidden="true">✓ </span>':''}Perkiraan</button><button class="pl${f.dd?' on':''}" data-act="dd" aria-pressed="${!!f.dd}">${f.dd?'<span aria-hidden="true">✓ </span>':''}Wafat</button></div>${S.wo==='f:b'?wheels(f,'b','f'):''}${bvRow(f)}
+<label>Tahun lahir (opsional)</label><div class="rw" style="gap:8px"><button class="df${S.wo==='f:b'?' on':''}" data-act="dopen" data-id="f:b" aria-expanded="${S.wo==='f:b'}" aria-label="Tahun lahir">${dshort(f.year,f.bmo,f.bda)}<span aria-hidden="true">▾</span></button><button class="pl${f.ap?' on':''}" data-act="apb" aria-pressed="${!!f.ap}"${f.year?'':' disabled'}>${f.ap?'<span aria-hidden="true">✓ </span>':''}Perkiraan</button><button class="pl${f.dd?' on':''}" data-act="dd" aria-pressed="${!!f.dd}">${f.dd?'<span aria-hidden="true">✓ </span>':''}Wafat</button></div>${S.wo==='f:b'?wheels(f,'b','f'):''}
 ${f.dd?`<label>Tahun wafat</label><div class="rw" style="gap:8px"><button class="df${S.wo==='f:w'?' on':''}" data-act="dopen" data-id="f:w" aria-expanded="${S.wo==='f:w'}" aria-label="Tahun wafat">${dshort(f.dyear,f.wmo,f.wda)}<span aria-hidden="true">▾</span></button><button class="pl${f.wa?' on':''}" data-act="apw" aria-pressed="${!!f.wa}"${f.dyear?'':' disabled'}>${f.wa?'<span aria-hidden="true">✓ </span>':''}Perkiraan</button></div>${S.wo==='f:w'?wheels(f,'w','f'):''}${f.dyear?'':'<div class="m">Meninggal, tahun belum diketahui.</div>'}`:''}
 ${e?`<label>Status</label><div class="cr"><button class="ch${f.c?'':' on'}" data-act="st" data-id="0">Belum diverifikasi</button><button class="ch${f.c?' on':''}" data-act="st" data-id="1">Sudah dikonfirmasi</button></div>`:''}
 <label for="fs">Catatan sumber (opsional, maks 500 karakter)</label><textarea id="fs" maxlength="500">${esc(f.src||'')}</textarea>
 <label>Foto</label><div class="rw" style="justify-content:flex-start;gap:12px"><div class="av" aria-hidden="true">${esc(String(f.name||'?')[0])}</div><button class="ch" data-act="soon">Ganti foto</button></div>${e&&f.par?Object.entries(f.par).map(([t,d])=>pedit(t,d)).join(''):''}`:`<button class="b o2" data-act="more">Tambah detail</button>`}
 ${f.dup&&e?`<div class="warn">Sudah ada profil bernama <b>${esc(P(f.dup).n)}</b>. Penggabungan belum tersedia di prototipe.<div class="g2"><button class="b" data-act="skip">Tetap isi di sini</button><button class="b o2" data-act="nd">Perbaiki</button></div></div>`:f.dup?`<div class="warn">Sudah ada profil bernama <b>${esc(P(f.dup).n)}</b>. Pakai profil itu?<div class="g2"><button class="b" data-act="use">Pakai yang ada</button><button class="b o2" data-act="skip">Tetap buat baru</button></div></div>`:''}
-<div class="m">${pd?'Perlu persetujuan Admin lain. Belum bisa disimpan di versi ini.':'Langsung tersimpan.'}</div>
+<div class="m">${pd?'Masuk daftar persetujuan Owner atau Admin.':'Langsung tersimpan.'}</div>
 ${f.warn?`<div class="warn"><b>Periksa dulu:</b> ${f.warn.map(esc).join(' ')}<div class="g2"><button class="b" data-act="okw">Tetap simpan</button><button class="b o2" data-act="nw">Perbaiki</button></div></div>`:''}
 <div class="g2"><button class="b" data-act="save">${pd?'Ajukan':'Simpan'}</button><button class="b o2" data-act="close">Batal</button></div>`;}
 const IC=d=>`<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const ICs=d=>IC(d).replace('width="28" height="28"','width="20" height="20"');
-const rform=p=>`<div class="rf"><label for="rr">Alasan penolakan (wajib, maks 300 karakter)</label><div class="cr">${['Data salah','Duplikat','Belum yakin'].map(t=>`<button class="ch" data-act="rq" data-id="${t}">${t}</button>`).join('')}</div><input id="rr" maxlength="300" value="${esc(S.rejText||'')}" autocomplete="off"><div class="g2"><button class="b" data-act="rsend" data-id="${p.id}">Kirim penolakan</button><button class="b o2" data-act="rcancel">Batal</button></div></div>`;
-const pcard=p=>`<div class="c"><div><span class="bd2${p.kind==='join'?'':' on'}">${p.kind==='join'?'Akses: jadi Contributor':'Ubah pohon'}</span></div><div>${esc(p.t)}</div>${p.at?`<button class="b o2" data-act="loc" data-id="${p.id}">Lihat posisi di pohon</button>`:''}${S.rej===p.id?rform(p):`<div class="sl" data-act="slh" role="group" aria-label="Setujui atau tolak"><span class="sl-l">${ICs('M5 12l5 5L20 7')} Setujui</span><span class="sl-r">Tolak ${ICs('M6 6l12 12M18 6L6 18')}</span><button class="sl-th" data-id="${p.id}" aria-label="Geser ke kiri untuk menyetujui, ke kanan untuk menolak"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></button></div>`}</div>`;
-const hlist=()=>S.hist.length?`<div class="h">Riwayat (${S.hist.length})</div>`+S.hist.slice().reverse().map(x=>`<div class="c"><div><span class="bd2${x.yes?' on':''}">${x.yes?'Disetujui':'Ditolak'}</span> <span class="bd2">${x.kind==='join'?'Akses':'Ubah pohon'}</span></div><div>${esc(x.t)}</div>${x.reason?`<div class="m"><b>Alasan (terlihat oleh pengaju):</b> ${esc(x.reason)}</div>`:''}</div>`).join(''):'';
-const pgrp=(t,k)=>{const a=S.props.filter(p=>p.kind===k);return a.length?`<div class="h">${t} (${a.length})</div>`+a.map(pcard).join(''):'';};
-const plist2=()=>(S.props.length?pgrp('Perubahan pohon','tree')+pgrp('Permintaan akses','join'):'<div class="c">Tidak ada pengajuan.</div>')+hlist();
+const pnx=id=>id&&P(id)?P(id).n:'?';
+const SK={person_create:'Tambah orang',person_edit:'Ubah data',archive:'Hapus orang',parent_child:'Relasi orang tua-anak',partnership:'Pasangan'};
+const SD2={approved:'Disetujui',rejected:'Ditolak',cancelled:'Dibatalkan',canceled:'Dibatalkan',expired:'Kedaluwarsa',stale:'Perlu diajukan ulang'};
+function ptit(p){const a=p.after||{},n=p.newPersonId,nm=id=>id&&id===n?(a.new_person&&a.new_person.display_name)||a.display_name||pnx(id):pnx(id);
+if(p.kind==='person_create')return 'Tambah orang: '+(a.display_name||'?');
+if(p.kind==='person_edit')return 'Ubah data '+pnx(p.targetPersonId)+(a.display_name&&a.display_name!==pnx(p.targetPersonId)?' menjadi '+a.display_name:'');
+if(p.kind==='archive')return 'Hapus orang: '+pnx(p.targetPersonId);
+if(p.kind==='parent_child'){if(a.action==='delete')return 'Hapus relasi orang tua-anak';return 'Tambah orang tua '+(({biological:'kandung',adoptive:'angkat',step:'tiri',guardian:'wali'})[a.relation_type]||'')+': '+nm(a.parent_id||n)+' → anak '+nm(a.child_id||n);}
+if(p.kind==='partnership'){if(a.action==='delete')return 'Hapus pasangan';if(a.action==='update')return 'Ubah hubungan pasangan';return 'Tambah pasangan: '+nm(a.person_a||n)+' + '+nm(a.person_b||n);}
+return 'Perubahan';}
+const pmain=p=>p.newPersonId&&P(p.newPersonId)?P(p.newPersonId).n:ptit(p);
+const isMgr=()=>['owner','admin'].includes(S.role);
+const pendN=()=>(S.sv||[]).filter(p=>p.status==='pending'&&(isMgr()?!p.mine:p.mine)).length;
+const dleft=p=>{const t=new Date(p.expiresAt).getTime();return isNaN(t)?null:Math.max(0,Math.ceil((t-Date.now())/864e5));};
+const atOf=p=>{const a=p.after||{};return [p.newPersonId,p.targetPersonId,a.child_id,a.parent_id,a.person_a,a.person_b].filter(x=>x&&P(x));};
+const rform=p=>`<div class="rf">${p.descendants>0?`<div class="warn">${p.descendants} kartu di belakang ${esc(pmain(p))} ikut ditolak.</div>`:''}<label for="rr">Alasan penolakan (wajib, maks 300 karakter)</label><div class="cr">${['Data salah','Duplikat','Belum yakin'].map(t=>`<button class="ch" data-act="rq" data-id="${t}">${t}</button>`).join('')}</div><input id="rr" maxlength="300" value="${esc(S.rejText||'')}" autocomplete="off"><div class="g2"><button class="b" data-act="rsend" data-id="${p.id}">Kirim penolakan</button><button class="b o2" data-act="rcancel">Batal</button></div></div>`;
+const scard=(p,m)=>{const d=dleft(p),dn=p.descendants||0;
+return `<div class="c"><div><span class="bd2 on">${SK[p.kind]||'Perubahan'}</span>${m==='c'?` <span class="bd2${p.status==='approved'?' on':''}">${SD2[p.status]||esc(p.status)}</span>`:''}</div><div>${esc(ptit(p))}</div><div class="m">Diajukan ${p.mine?'oleh Anda':'oleh '+esc(p.proposerName||'?')}${p.createdAt?' · '+esc(String(p.createdAt).slice(0,10)):''}${m==='b'&&d!=null?' · kedaluwarsa dalam '+d+' hari':''}</div>${p.sourceNote?`<div class="m"><b>Catatan:</b> ${esc(p.sourceNote)}</div>`:''}${dn>0&&m!=='c'?`<div class="m">${dn} kartu menunggu di belakang kartu ini.</div>`:''}${m==='c'&&p.rejectionReason?`<div class="m"><b>Alasan (terlihat oleh pengaju):</b> ${esc(p.rejectionReason)}</div>`:''}${m==='c'&&p.decidedByName?`<div class="m">Diputuskan oleh ${esc(p.decidedByName)}</div>`:''}`
++(m!=='c'&&atOf(p).length?`<button class="b o2" data-act="loc" data-id="${p.id}">Lihat posisi di pohon</button>`:'')
++(m==='a'?(S.rej===p.id?rform(p):(dn>0?`<button class="b o2" data-act="papall" data-id="${p.id}">Setujui semua (${dn+1})</button>`:'')+`${TAPB('P:'+p.id)}<div class="sl" data-act="slh" role="group" aria-label="Setujui atau tolak"><span class="sl-l">${ICs('M5 12l5 5L20 7')} Setujui</span><span class="sl-r">Tolak ${ICs('M6 6l12 12M18 6L6 18')}</span><button class="sl-th" data-id="P:${p.id}" aria-label="Geser ke kiri untuk menyetujui, ke kanan untuk menolak"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></button></div>`):m==='b'?`<button class="b o2 dg" data-act="pcancel" data-id="${p.id}">Batalkan pengajuan</button>`:'')+'</div>';};
+const plist2=()=>{if(S.role==='viewer')return'';const mg=isMgr(),sv=S.sv||[],pend=sv.filter(p=>p.status==='pending'),A=mg?pend.filter(p=>!p.mine):[],B=pend.filter(p=>p.mine),C=sv.filter(p=>p.status!=='pending'),tabs=[...(mg?[['a','Menunggu saya',A.length]]:[]),['b','Diajukan saya',B.length],['c','Riwayat',C.length]],cur=tabs.some(t=>t[0]===S.at)?S.at:tabs[0][0],L=cur==='a'?A:cur==='b'?B:C;
+return `<div class="cr">${tabs.map(([k,l,n])=>`<button class="ch${cur===k?' on':''}" data-act="apt" data-id="${k}" aria-pressed="${cur===k}">${l} (${n})</button>`).join('')}</div>`+(L.length?L.map(p=>scard(p,cur)).join(''):'<div class="c">'+(cur==='a'?'Tidak ada yang menunggu Anda.':cur==='b'?'Tidak ada pengajuan Anda yang menunggu.':'Belum ada riwayat.')+'</div>');};
 function shPend(){return `<div class="rw"><div class="t">Menunggu persetujuan</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div>`+plist2();}
 function shHome(){const a=S.acc;if(!a)return'';const join=S.hs==='join';return `<div class="rw"><div class="t">${join?'Gabung dengan tautan atau kode':'Buat pohon baru'}</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div>`+(join?`<div class="c"><input id="jc" value="${esc(S.jc||'')}" placeholder="Tempel tautan atau kode dari pengelola" autocomplete="off"><button class="b o2" data-act="jlook">Lanjut</button></div>
 `:`<div class="c"><label for="nt">Nama pohon</label><input id="nt" value="${esc(S.nt||'')}" placeholder="mis. Keluarga Ahmad" autocomplete="off"><label for="ns">Nama Anda (profil pertama)</label><input id="ns" value="${esc(S.ns!=null?S.ns:(a.displayName||''))}" autocomplete="off"><label>Jenis kelamin Anda (opsional)</label><div class="cr">${[['L','Laki-laki'],['P','Perempuan'],['','Tidak diisi']].map(([v,l])=>`<button class="ch${(S.cg||'')===v?' on':''}" data-act="cg" data-id="${v}" aria-pressed="${(S.cg||'')===v}">${l}</button>`).join('')}</div><button class="b" data-act="mktree">Buat pohon</button><div class="m">Satu pohon per akun. Anda otomatis jadi Owner.</div></div>`);}
-function sheet(){const sh=$('#sh');if(S.ui!==S.lu){S.wo='';S.lu=S.ui;}if(!S.ui){sh.className='';sh.innerHTML='';return;}sh.className='o';sh.innerHTML=S.ui==='person'?shPerson():S.ui==='form'?shForm():S.ui==='trace'?shTrace():S.ui==='del'?shDel():S.ui==='search'?shSearch():S.ui==='ph'?shPh():S.ui==='sp'?shSp():S.ui==='home'?shHome():S.ui==='glink'?shGlink():shPend();if(S.ui==='form')sh.querySelectorAll('.wh').forEach(e=>{e.scrollTop=(+e.dataset.i)*WI;wfx(e);});}
+function sheet(){const sh=$('#sh');if(S.ui!==S.lu){S.wo='';S.lu=S.ui;}if(!S.ui){sh.className='';sh.innerHTML='';return;}sh.className='o';sh.innerHTML=S.ui==='person'?shPerson():S.ui==='form'?shForm():S.ui==='trace'?shTrace():S.ui==='del'?shDel():S.ui==='search'?shSearch():S.ui==='ph'?shPh():S.ui==='sp'?shSp():S.ui==='home'?shHome():S.ui==='glink'?shGlink():S.ui==='cf'?shCf():S.ui==='sw'?shSw():S.ui==='nt'?shNt():shPend();if(S.ui==='form')sh.querySelectorAll('.wh').forEach(e=>{e.scrollTop=(+e.dataset.i)*WI;wfx(e);});}
 const SSL={menikah:'Menikah',cerai:'Cerai',tidak:'Status belum diketahui'},spLbl=x=>SSL[x.t||'menikah']+(x.y?' · nikah '+fdate(x.y,x.yd,false):'')+(x.ya?' · cerai '+fdate(x.ya,x.yad,false):'');
 function syncSp(){const f=S.sf;if(!f)return;const a=$('#sy'),b=$('#sa');if(a)f.y=a.value.trim();if(b)f.ya=b.value.trim();}
 function shSp(){const f=S.sf,r=f.rec;return `<div class="rw"><div class="t">Hubungan pasangan</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div><div class="m"><b>${esc(P(r.a).n)}</b> dan <b>${esc(P(r.b).n)}</b></div><label>Status hubungan</label><div class="cr">${[['menikah','Menikah'],['cerai','Cerai'],['tidak','Tidak diketahui']].map(([v,l])=>`<button class="ch${f.t===v?' on':''}" data-act="sst" data-id="${v}" aria-pressed="${f.t===v}">${l}</button>`).join('')}</div>${dfield('sf','n',f,'Tahun nikah (opsional)')}${f.t==='cerai'?dfield('sf','c',f,'Tahun cerai (opsional)'):''}${f.warn?`<div class="warn"><b>Periksa dulu:</b> Tahun cerai sebelum tahun nikah.<div class="g2"><button class="b" data-act="spok">Tetap simpan</button><button class="b o2" data-act="spnw">Perbaiki</button></div></div>`:''}<div class="m">${S.role==='contributor'?'Masuk daftar persetujuan Owner atau Admin lain.':'Langsung tersimpan.'}</div><div class="g2"><button class="b" data-act="spsave">${S.role==='contributor'?'Ajukan':'Simpan'}</button><button class="b o2" data-act="back">Batal</button></div>`;}
@@ -612,17 +639,13 @@ const u=spUpd(r,ch);if(!u){toast('Tidak ada perubahan');return;}
 S.sf=null;await run(async()=>(await change('partnership',u)).warnings,'Tersimpan');}
 const prop=(t,ok,no,at,kind)=>S.props.push({id:++S.n,t,ok,no,at,kind:kind||'tree'});
 function sync(){const f=S.form;if(!f)return;const a=$('#fn');if(a)f.name=a.value;const k2=$('#fk');if(k2)f.nick=k2.value;const s2=$('#fs');if(s2)f.src=s2.value;}
-function bvRow(f){if(f.k!=='edit'||!f.bmo||!f.year)return'';
-const own=!!S.me&&f.of===S.me,minor=CUR-(+f.year)<18,lock=!own||minor,on=!lock&&!!f.bv,seen=on?dshort(f.year,f.bmo,f.bda):f.year,
-why=minor?'Di bawah 18 tahun: orang lain hanya melihat tahun lahir.':!own?'Hanya orangnya sendiri yang bisa mengubah ini.':'';
-return `<div class="rw" style="gap:8px;justify-content:flex-start"><button class="pl${on?' on':''}" data-act="bvt" aria-pressed="${on}"${lock?' disabled':''}>${on?'<span aria-hidden="true">✓ </span>':''}Tampilkan tanggal lahir lengkap</button><button class="pl pq" data-act="bvq" aria-expanded="${!!f.bvq}" aria-label="Penjelasan tampilan tanggal lahir">?</button></div><div class="m">Orang lain melihat: <b>${esc(seen)}</b>${why?' · '+why:''}</div>${f.bvq?'<div class="c m"><div><b>Dicentang:</b> semua anggota pohon melihat tanggal lahir lengkap.</div><div><b>Tidak dicentang (bawaan):</b> hanya tahun lahir yang terlihat.</div><div>Hanya orangnya sendiri yang bisa mengubah. Untuk anak di bawah 18 tahun, orang lain selalu hanya melihat tahun; tanggal lengkap hanya untuk Owner/Admin dan walinya.</div></div>':''}`;}
-function editForm(id){const p=P(id);S.form={k:'edit',of:id,name:p.ph?'':p.n,year:p.y||'',bmo:(p.bd||'').slice(5,7),bda:(p.bd||'').slice(8,10),ap:!!p.ap,ywb:!!(p.y&&+p.y%10),dd:!!(p.w||p.dd),dyear:p.w||'',wmo:(p.wd||'').slice(5,7),wda:(p.wd||'').slice(8,10),wa:!!p.wa,yww:!!(p.w&&+p.w%10),par:parInit(id),c:!!p.c,g:p.g||'',nick:p.nk||'',src:p.sn||'',bv:!!S.bvs[id]};S.ui='form';sheet();}
+function editForm(id){const p=P(id);S.form={k:'edit',of:id,name:p.ph?'':p.n,year:p.y||'',bmo:(p.bd||'').slice(5,7),bda:(p.bd||'').slice(8,10),ap:!!p.ap,ywb:!!(p.y&&+p.y%10),dd:!!(p.w||p.dd),dyear:p.w||'',wmo:(p.wd||'').slice(5,7),wda:(p.wd||'').slice(8,10),wa:!!p.wa,yww:!!(p.w&&+p.w%10),par:parInit(id),c:!!p.c,g:p.g||'',nick:p.nk||'',src:p.sn||''};S.ui='form';sheet();}
 function done(){S.ui=null;S.sel=null;S.form=null;}
 // ===== Sambungan ke backend (menggantikan simulasi di prototipe) =====
 const EN_T={biologis:'biological',adopsi:'adoptive',tiri:'step',wali:'guardian'};
 const ID_T={biological:'biologis',adoptive:'adopsi',step:'tiri',guardian:'wali',custom:'wali'};
 const ROLE={owner:'Owner',admin:'Admin',contributor:'Contributor',viewer:'Viewer'};
-const ERR={has_children:'Orang ini masih punya anak. Hapus anaknya dulu.',person_is_account:'Ini profil milik sebuah akun, tidak bisa dihapus.',cannot_archive:'Tidak bisa dihapus sekarang, data baru berubah. Coba lagi.',target_archived:'Orang ini sudah dihapus.',needs_proposal:'Perubahan ini perlu persetujuan Admin lain. Belum bisa disimpan di versi ini.',would_create_cycle:'Tidak bisa: orang ini jadi leluhur dirinya sendiri.',duplicate_edge:'Relasi orang tua-anak ini sudah ada.',duplicate_partnership:'Pasangan ini sudah tercatat.',forbidden:'Anda tidak punya izin untuk ini.',not_found:'Data tidak ditemukan.',target_not_found:'Orang tidak ditemukan.',person_not_found:'Orang tidak ditemukan.',invalid_parent_role:'Pilih Ayah atau Ibu.',name_required:'Nama utama wajib diisi.',self_name_required:'Nama Anda wajib diisi.',display_name_too_long:'Nama terlalu panjang (maks 200 karakter).',name_too_long:'Nama terlalu panjang.',tree_limit:'Batas pohon per akun tercapai (satu pohon).',kind_not_supported:'Jenis perubahan ini belum didukung.',blocked_bootstrap:'Belum bisa: undang Admin kedua dulu.',unauthorized:'Sesi habis, masuk lagi.',already_member:'Anda sudah menjadi anggota pohon ini.',already_pending:'Permintaan Anda sudah terkirim dan menunggu persetujuan.',invalid_code:'Tautan atau kode tidak berlaku lagi.',too_many_pending:'Pohon ini sedang menerima terlalu banyak permintaan. Coba lagi nanti.',request_limit:'Anda punya terlalu banyak permintaan yang menunggu.',message_too_long:'Pesan terlalu panjang (maks 200 karakter).',join_failed:'Tidak bisa mengajukan sekarang. Coba lagi.',invalid_role:'Pilih peran Viewer atau Contributor.',not_pending:'Permintaan ini sudah diputuskan.'};
+const ERR={has_children:'Orang ini masih punya anak. Hapus anaknya dulu.',person_is_account:'Ini profil milik sebuah akun, tidak bisa dihapus.',cannot_archive:'Tidak bisa dihapus sekarang, data baru berubah. Coba lagi.',target_archived:'Orang ini sudah dihapus.',needs_proposal:'Perubahan ini masuk daftar persetujuan Owner atau Admin.',blocked_by_parent:'Setujui kartu induknya dulu, atau pakai Setujui semua.',parent_not_pending:'Kartu induknya baru saja dibatalkan atau ditolak.',too_many_pending:'Terlalu banyak pengajuan menunggu (maks 30). Tunggu Owner memutuskan.',self_approval:'Anda tidak bisa menyetujui pengajuan sendiri.',expired:'Pengajuan ini sudah kedaluwarsa.',not_pending:'Usulan ini sudah diputuskan atau dibatalkan pengaju.',bad_action:'Aksi tidak dikenal.',invalid_endpoints:'Pasangan harus berisi satu orang yang ada dan satu orang baru, atau dua orang yang ada.',reason_required:'Alasan penolakan wajib diisi.',reason_too_long:'Alasan terlalu panjang (maks 300 karakter).',would_create_cycle:'Tidak bisa: orang ini jadi leluhur dirinya sendiri.',duplicate_edge:'Relasi orang tua-anak ini sudah ada.',duplicate_partnership:'Pasangan ini sudah tercatat.',forbidden:'Anda tidak punya izin untuk ini.',not_found:'Data tidak ditemukan.',target_not_found:'Orang tidak ditemukan.',person_not_found:'Orang tidak ditemukan.',invalid_parent_role:'Pilih Ayah atau Ibu.',name_required:'Nama utama wajib diisi.',self_name_required:'Nama Anda wajib diisi.',display_name_too_long:'Nama terlalu panjang (maks 200 karakter).',name_too_long:'Nama terlalu panjang.',tree_limit:'Batas pohon per akun tercapai (satu pohon).',kind_not_supported:'Jenis perubahan ini belum didukung.',blocked_bootstrap:'Belum bisa: undang Admin kedua dulu.',unauthorized:'Sesi habis, masuk lagi.',already_member:'Anda sudah menjadi anggota pohon ini.',already_pending:'Permintaan Anda sudah terkirim dan menunggu persetujuan.',invalid_code:'Tautan atau kode tidak berlaku lagi.',too_many_pending:'Pohon ini sedang menerima terlalu banyak permintaan. Coba lagi nanti.',request_limit:'Anda punya terlalu banyak permintaan yang menunggu.',message_too_long:'Pesan terlalu panjang (maks 200 karakter).',join_failed:'Tidak bisa mengajukan sekarang. Coba lagi.',invalid_role:'Pilih peran Viewer atau Contributor.',not_pending:'Permintaan ini sudah diputuskan.'};
 const WARN={death_before_birth:'Tahun wafat sebelum tahun lahir.',age_over_120:'Usia di atas 120 tahun.',parent_younger_than_child:'Orang tua lebih muda dari anaknya.',end_before_start:'Tahun akhir sebelum tahun mulai.'};
 const yearOk=v=>/^\d{4}$/.test(v);
 const errMsg=e=>e&&e.code?(ERR[e.code]||'Gagal menyimpan ('+e.code+')'):'Tidak bisa terhubung ke server';
@@ -632,19 +655,33 @@ let j={};try{j=await r.json();}catch(x){}
 if(r.status===401&&S.acc){S.acc=null;S.tid=null;S.trees=null;S.hmem={};S.hx={};S.people={};S.par=[];S.sp=[];tab('beranda');hdr();toast('Sesi habis, masuk lagi');}
 return{status:r.status,j};}
 const post=(path,body)=>http(path,{method:'POST',body:JSON.stringify(body)});
-async function change(kind,after,target){const r=await post('/api/trees/'+S.tid+'/changes',{kind,targetPersonId:target||null,after});if(!r.j.ok)throw{code:r.j.code||'error'};return r.j;}
+async function change(kind,after,target){const r=await post('/api/trees/'+S.tid+'/changes',{kind,targetPersonId:target||null,after});if(!r.j.ok)throw{code:r.j.code||'error'};if(r.status===202||r.j.status==='pending'){r.j.pending=true;r.j.personId=r.j.newPersonId;S.lastPending=true;}return r.j;}
 function adopt(j){
 S.people={};S.par=[];S.sp=[];
 j.people.forEach(p=>{S.people[p.id]={n:p.name,y:p.birth.year!=null?String(p.birth.year):'',ap:p.birth.precision==='approx',w:p.death.year!=null?String(p.death.year):'',c:p.confirmation==='confirmed'?1:0,g:p.gender==='male'?'L':p.gender==='female'?'P':'',u:p.isPlaceholder?1:0,ph:p.isPlaceholder?1:0,bd:mdate(p.birth),wd:mdate(p.death),sn:p.sourceNote||''};});
 j.parentChild.forEach(e=>S.par.push({id:e.id,c:e.child,p:e.parent,t:ID_T[e.type]||'biologis'}));
 j.partnerships.forEach(s=>{const o={id:s.id,a:s.a,b:s.b,t:s.status==='unknown'?'tidak':s.status==='divorced'||s.status==='separated'?'cerai':'menikah'};if(s.startYear!=null)o.y=String(s.startYear);if(o.t==='cerai'&&s.endYear!=null)o.ya=String(s.endYear);S.sp.push(o);});
 S.role=j.role;S.boot=j.bootstrap;S.me=j.me;S.tid=j.tree.id;S.tname=j.tree.name;}
-async function reload(){const r=await http('/api/trees/'+S.tid);if(r.status!==200)throw{code:r.j.code||'error'};adopt(r.j);}
-async function refreshTrees(){const r=await http('/api/trees');S.trees=r.status===200?r.j.trees:[];S.pend=r.status===200?(r.j.pending||[]):[];hmSync();S.rejd=r.status===200?(r.j.rejected||[]):[];}
+async function reload(){const r=await http('/api/trees/'+S.tid);if(r.status!==200)throw{code:r.j.code||'error'};adopt(r.j);await loadSv();}
+// usulan pending dari server digambar sebagai kartu hantu (flag pend). Hanya create yang digambar; edit/arsip/hapus cukup di tab Approval.
+async function loadSv(){S.sv=[];if(S.role!=='viewer'){try{const r=await http('/api/trees/'+S.tid+'/proposals');if(r.status===200&&Array.isArray(r.j.proposals))S.sv=r.j.proposals;}catch(x){}}ghosts();}
+function ghosts(){S.pmap={};const pend=S.sv.filter(p=>p.status==='pending');
+pend.forEach(p=>{const a=p.after||{},np=a.new_person||(p.kind==='person_create'?a:null);if(!p.newPersonId||!np||(a.action&&a.action!=='create'))return;
+const ph=np.is_placeholder?1:0;S.people[p.newPersonId]={n:np.display_name||'?',y:np.birth_date&&np.birth_precision!=='unknown'?String(np.birth_date).slice(0,4):'',g:np.gender==='male'?'L':np.gender==='female'?'P':'',pend:1,u:ph,ph};S.pmap[p.newPersonId]=p;});
+pend.forEach(p=>{const a=p.after||{},n=p.newPersonId;if(a.action&&a.action!=='create')return;
+if(p.kind==='parent_child'){const c=a.child_id||n,q=a.parent_id||n;if(c&&q&&c!==q&&S.people[c]&&S.people[q])S.par.push({c,p:q,t:ID_T[a.relation_type]||'biologis',pend:true});}
+else if(p.kind==='partnership'){const x=a.person_a||n,y=a.person_b||n;if(x&&y&&x!==y&&S.people[x]&&S.people[y]&&!lnk(x,y)){const o={a:x,b:y,t:a.status==='divorced'?'cerai':a.status==='unknown'?'tidak':'menikah',pend:true};if(a.start_year!=null)o.y=String(a.start_year);S.sp.push(o);}}});}
+async function decideP(pid,action,reason){if(S.busy)return;S.busy=true;
+try{const r=await post('/api/trees/'+S.tid+'/proposals/'+pid,{action,...(reason?{reason}:{})}),j=r.j;
+if(j.ok){S.rej=null;S.rejText='';toast(action==='approve_chain'?(j.approved||[]).length+' kartu disetujui':action==='approve'?'Disetujui':action==='reject'?'Ditolak'+(j.cascaded?'. '+j.cascaded+' kartu di belakangnya ikut ditolak.':''):'Pengajuan dibatalkan');}
+else{const n=(j.approved||[]).length,f=j.failedAt&&S.sv.find(x=>x.id===j.failedAt),m=ERR[j.code]||errMsg({code:j.code});toast(j.failedAt?'Berhenti di kartu '+(f?pmain(f):'')+': '+m+' '+n+' kartu sudah disetujui.':m);}
+await reload();if(S.focus&&!P(S.focus))S.focus=S.me&&P(S.me)?S.me:Object.keys(S.people)[0];if(S.anchor&&!P(S.anchor))S.anchor=S.focus;hdr();}
+catch(x){toast(errMsg(x));}finally{S.busy=false;}}
+async function refreshTrees(){let r;try{r=await http('/api/trees');}catch(x){S.lerr=1;if(!S.trees)S.trees=[];hdr();return;}S.lerr=r.status===200?0:1;S.trees=r.status===200?r.j.trees:[];S.pend=r.status===200?(r.j.pending||[]):[];hmSync();S.rejd=r.status===200?(r.j.rejected||[]):[];}
 const rdIds=()=>{try{return JSON.parse(localStorage.getItem('ft.rd')||'[]');}catch(x){return[];}};
 async function openTree(id){
 try{const r=await http('/api/trees/'+id);if(r.status!==200){toast(ERR[r.j.code]||'Gagal membuka pohon');return;}
-adopt(r.j);const lf=lsGet(lastKey(id));S.focus=lf&&S.people[lf]?lf:(S.me&&S.people[S.me]?S.me:Object.keys(S.people)[0]);S.anchor=S.focus;S.tog.clear();S.up=0;S.path=false;S.hint=null;S.z=1;S.sel=null;S.form=null;S.ui=null;lw=0;S.code=null;hdr();tab('pohon');mg();}
+adopt(r.j);await loadSv();const lf=lsGet(lastKey(id));S.focus=lf&&S.people[lf]?lf:(S.me&&S.people[S.me]?S.me:Object.keys(S.people)[0]);S.anchor=S.focus;S.tog.clear();S.up=0;S.path=false;S.hint=null;S.z=1;S.sel=null;S.form=null;S.ui=null;lw=0;S.code=null;hdr();tab('pohon');mg();}
 catch(x){toast('Tidak bisa terhubung ke server');}}
 const lastKey=t=>'ft.last.'+(S.acc?(S.acc.id||S.acc.email):'')+'.'+t;
 const JK='ft.join',CODE_RE=/^[A-Za-z0-9_-]{20,200}$/;
@@ -678,27 +715,27 @@ else{const c=r.j.code;if(['already_member','already_pending','invalid_code'].inc
 catch(x){toast('Tidak bisa terhubung ke server');}finally{S.busy=false;}}
 // pengelola: permintaan bergabung menunggu, dan status tautan (hanya Owner)
 async function loadMgmt(){
-if(!S.tid||!['owner','admin'].includes(S.role)){S.reqs=[];S.codeSt=null;return;}
+if(!S.tid||!['owner','admin'].includes(S.role)){S.reqs=[];S.codeSt=null;S.merr=0;return;}
 const tid=S.tid,r=await http('/api/trees/'+tid+'/join-requests');let cs=null;
 if(S.role==='owner'){const c=await http('/api/trees/'+tid+'/access-code');if(c.status===200)cs={active:c.j.active};}
-if(tid!==S.tid)return;S.reqs=r.status===200?r.j.requests:[];S.codeSt=cs;}
-const mg=()=>loadMgmt().then(()=>hdr()).catch(()=>{});
+if(tid!==S.tid)return;S.merr=r.status!==200;S.reqs=r.status===200?r.j.requests:[];S.codeSt=cs;}
+const mg=()=>loadMgmt().then(()=>hdr()).catch(()=>{S.merr=1;hdr();});
 const gUrl=t=>location.origin+'/#login='+t;
 async function guestMake(){if(S.busy)return;const n=(S.gn||'').trim();if(!n){toast('Isi nama orangnya dulu');return;}S.busy=true;
 try{const r=await post('/api/trees/'+S.tid+'/guests',{name:n,role:S.gr||'viewer'});
 if(!r.j.ok&&!r.j.code){toast('Server belum punya fitur ini. Upload backend terbaru (zip login-link).');return;}
 if(r.j.ok){S.glink={url:gUrl(r.j.token),name:n};S.gn='';await loadMgmt();hmLoad(S.tid);hdr();toast('Link dibuat. Kirim sekarang, hanya tampil sekali.');}else toast(r.j.code==='too_many_guests'?'Batas anggota tanpa email tercapai':(ERR[r.j.code]||errMsg({code:r.j.code})));}
 catch(x){toast('Tidak bisa terhubung ke server');}finally{S.busy=false;}}
-async function guestRe(aid,tid){const m=((S.hmem[tid]||{}).list||[]).find(x=>x.accountId===aid);if(!m||S.busy)return;
-if(!confirm('Buat ulang link untuk '+m.name+'? HP lamanya langsung keluar dan link lama mati.'))return;S.busy=true;
+async function guestRe(aid,tid,ok){const m=((S.hmem[tid]||{}).list||[]).find(x=>x.accountId===aid);if(!m||S.busy)return;
+if(!ok){askCf('re',aid,tid,m.name);return;}S.busy=true;
 try{const r=await post('/api/trees/'+tid+'/guests/'+aid,{});
 if(r.j.ok){S.glink={url:gUrl(r.j.token),name:m.name};S.ui='glink';sheet();hmLoad(tid);toast('Link baru dibuat. Kirim sekarang.');}else toast(ERR[r.j.code]||errMsg({code:r.j.code}));}
 catch(x){toast('Tidak bisa terhubung ke server');}finally{S.busy=false;}}
 async function shareG(){const l=S.glink&&S.glink.url;if(!l)return;const t='Halo '+S.glink.name+', buka link ini untuk melihat pohon keluarga: '+l;
 if(navigator.share){try{await navigator.share({text:t});}catch(x){}}else{try{await navigator.clipboard.writeText(l);toast('Link disalin');}catch(x){toast('Salin manual dari kolom link');}}}
-async function memAct(spec,tid){const[aid,act,role]=spec.split('|');if(S.busy)return;
+async function memAct(spec,tid,ok){const[aid,act,role]=spec.split('|');if(S.busy)return;
 const m=((S.hmem[tid]||{}).list||[]).find(x=>x.accountId===aid);if(!m)return;
-if(act==='remove'&&!confirm('Keluarkan '+m.name+' dari pohon ini? Profil dan relasinya tetap ada.'))return;
+if(act==='remove'&&!ok){askCf('rm',spec,tid,m.name);return;}
 S.busy=true;
 try{const r=await post('/api/trees/'+tid+'/members/'+aid,act==='remove'?{action:'remove'}:{action:'role',role});
 toast(r.j.ok?(act==='remove'?'Anggota dikeluarkan':'Peran diubah'):(ERR[r.j.code]||errMsg({code:r.j.code})));
@@ -733,6 +770,33 @@ const chev='<span aria-hidden="true" style="display:inline-block;transition:tran
 const hd='<div class="hmh"><button class="hmb" data-act="hmt" data-id="'+t.id+'" aria-expanded="'+open+'">'+(mgr?'Anggota':'Pengelola')+(n!=null?' ('+n+')':'')+' '+chev+'</button>'+(!open&&bad?'<span class="chip">'+bad+' sesi perlu perhatian</span>':'')+(open&&t.role==='owner'?'<button class="pill" data-act="hinv" data-id="'+t.id+'">Undang orang</button>':'')+'</div>';
 const body=!open?'':ms?(rows||'<div class="m">Belum ada anggota.</div>')+(ms.length?'<div class="m" style="margin-top:6px">'+(mgr?'Ketuk baris untuk ganti peran, buat ulang link, atau keluarkan.':'Hanya nama dan peran Owner dan Admin. Email tidak ditampilkan.')+'</div>':''):'<div class="m">'+(d&&d.st==='err'?'Gagal memuat anggota.':'Memuat…')+'</div>';
 return'<div class="hm'+(open?' o':'')+'">'+hd+body+'</div>';}
+// ===== UI baru: state layar, mode ketuk, pemindah pohon, sheet konfirmasi =====
+const SKL='<div class="c" aria-busy="true"><div class="sk" style="height:18px;width:45%"></div><div class="sk" style="height:14px"></div><div class="sk" style="height:48px"></div></div>';
+const ERRB=(t,k)=>`<div class="warn"><b>${t}</b>Server tidak menjawab. Cek koneksi, lalu coba lagi.<button class="b" data-act="${k}">Coba lagi</button></div>`;
+const TAPB=id=>`<div class="g2 tapb"><button class="b" style="background:#1e8449;border-color:#1e8449" data-act="slyes" data-id="${id}">Setujui</button><button class="b o2 dg" data-act="slno" data-id="${id}">Tolak</button></div>`;
+const tapOn=()=>lsGet('ft.tap')==='1';
+const TAPSET=()=>`<label>Cara menyetujui usulan</label><div class="cr">${[['0','Geser'],['1','Ketuk tombol']].map(([v,l])=>`<button class="ch${(tapOn()?'1':'0')===v?' on':''}" data-act="tapm" data-id="${v}" aria-pressed="${(tapOn()?'1':'0')===v}">${l}</button>`).join('')}</div><div class="m">Disimpan di perangkat ini.</div>`;
+const setTap=v=>{lsSet('ft.tap',v?'1':'0');document.documentElement.dataset.tap=v?'1':'0';hdr();};
+const BELL='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg>';
+const iso=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+const leap=y=>y%4===0&&(y%100!==0||y%400===0);
+// ulang tahun dalam N hari ke depan, dihitung dari data pohon yang sudah dimuat (tanggal lahir lengkap, masih hidup). 29 Feb dirayakan 28 Feb di tahun non-kabisat.
+function bdays(days){const t0=new Date();t0.setHours(0,0,0,0);const out=[];
+Object.keys(S.people).forEach(id=>{const p=S.people[id];if(!p||p.u||p.ph||p.pend||p.w||p.dd||!p.bd||p.bd.length!==10)return;
+const[Y,M,D]=p.bd.split('-').map(Number);
+for(let k=0;k<=days;k++){const d=new Date(t0);d.setDate(t0.getDate()+k);const bd=(M===2&&D===29&&!leap(d.getFullYear()))?28:D;
+if(d.getMonth()+1===M&&d.getDate()===bd){if(d.getFullYear()-Y>0)out.push({id,k,age:d.getFullYear()-Y,date:d});break;}}});
+return out.sort((a,b)=>a.k-b.k||P(a.id).n.localeCompare(P(b.id).n,'id'));}
+let BT=new Set();
+const bdN=()=>S.tid&&lsGet('ft.bn.'+S.tid)!==iso(new Date())?bdays(7).length:0;
+// teks kartu: orang hidup dengan tanggal lahir lengkap tampil tanggal lengkap; yang sudah meninggal tetap tahun lahir – tahun wafat (sub)
+const csub=(p,id)=>{if(p.ghost||p.u||p.w||p.dd||!p.bd||p.bd.length!==10)return sub(p);const[Y,M,D]=p.bd.split('-');return(BT.has(id)?'🎂 ':'')+dshort(Y,M,D);};
+const bdTxt=x=>x.k===0?'Hari ini':x.k===1?'Besok':x.k+' hari lagi';
+function shNt(){const L=bdays(7);return `<div class="rw"><div class="t">Notifikasi</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div>`+(L.length?L.map(x=>`<button class="ex" data-act="ntgo" data-id="${x.id}"><b>🎂 ${esc(P(x.id).n)} ulang tahun ke-${x.age}</b><small>${bdTxt(x)} · ${dshort(x.date.getFullYear(),pad2(x.date.getMonth()+1),x.date.getDate())}</small></button>`).join(''):'<div class="c">Tidak ada ulang tahun dalam 7 hari ke depan.</div>')+'<div class="m">Notifikasi usulan dan permintaan bergabung menyusul (butuh server).</div>';}
+const SWB=()=>S.tid?`<div class="rw"><button class="ch tsw" data-act="swo" aria-label="Ganti pohon">${esc(S.tname)} ▾</button><button class="rb bellb" data-act="nto" aria-label="Notifikasi"><span class="ic">${BELL}<i>${bdN()||''}</i></span></button></div>`:'';
+const askCf=(k,spec,tid,name)=>{S.cf={k,spec,tid,name};S.ui='cf';sheet();};
+function shCf(){const c=S.cf||{},rm=c.k==='rm';return `<div class="rw"><div class="t">${rm?'Keluarkan '+esc(c.name)+'?':'Buat ulang link '+esc(c.name)+'?'}</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div>`+(rm?'<div class="m">Profil dan relasinya tetap ada. Dia tidak bisa membuka pohon ini lagi.</div>':'<div class="warn">HP lamanya langsung keluar dan link lama mati. Tanpa email, dia tidak bisa masuk lagi sebelum menerima link baru.</div>')+`<div class="g2"><button class="b${rm?' o2 dg':''}" data-act="cfok">${rm?'Ya, keluarkan':'Buat link baru'}</button><button class="b o2" data-act="close">Batal</button></div>`;}
+function shSw(){return `<div class="rw"><div class="t">Pohon saya</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div>`+(S.trees||[]).map(t=>`<div class="tcw${t.id===S.tid?' cur':''}"><button class="tc" data-act="swgo" data-id="${t.id}"><div class="rw"><b class="t">${esc(t.name)}</b><span class="bd2 on">${ROLE[t.role]||esc(t.role)}</span></div>${t.id===S.tid?'<span class="m">Sedang dibuka</span>':''}</button></div>`).join('')+'<div class="g2"><button class="b o2" data-act="hnew">Buat pohon baru</button><button class="b o2" data-act="hjoin">Gabung undangan</button></div>';}
 function shGlink(){const g=S.glink||{url:'',name:''};return `<div class="rw"><div class="t">Link untuk ${esc(g.name)}</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div><div class="warn"><span>Hanya tampil sekarang. HP lamanya sudah keluar.</span><input id="gl" readonly value="${esc(g.url)}"><button class="b" data-act="gshare">Kirim / salin</button></div>`;}
 async function decideReq(spec,reason){
 const[rid,action,role]=spec.split('|');if(S.busy)return;S.busy=true;
@@ -762,7 +826,7 @@ try{await navigator.clipboard.writeText(l);toast('Tautan disalin');}
 catch(x){const i=$('#lk');if(i){i.select();try{document.execCommand('copy');toast('Tautan disalin');}catch(y){toast('Salin manual: tekan lama di kolom tautan');}}}}
 async function shareLink(){const l=linkOf();if(!l)return;
 if(navigator.share){try{await navigator.share({title:'Undangan Family Tree',text:'Gabung ke pohon keluarga '+S.tname,url:l});}catch(x){}}else copyLink();}
-function bnr(){const t=$('#tn');if(t)t.textContent=S.tname||'Pohon';const b=$('#bn');if(b)b.textContent=S.tid&&S.boot&&S.role==='owner'?'Anda satu-satunya pengelola. Undang satu Admin agar perubahan bisa ditinjau.':'';}
+function bnr(){const t=$('#tn');if(t)t.textContent=S.tname||'Pohon';const bl=$('#bln');if(bl){bl.style.display=S.tid?'':'none';$('#bln i').textContent=bdN()||'';}const b=$('#bn');if(b)b.textContent=S.tid&&S.boot&&S.role==='owner'?'Anda satu-satunya pengelola. Undang satu Admin agar perubahan bisa ditinjau.':'';}
 async function mkTree(){
 if(S.busy)return;const name=(S.nt||'').trim(),sn=(S.ns!=null?S.ns:(S.acc.displayName||'')).trim();
 if(!name){toast('Nama pohon wajib diisi');return;}if(!sn){toast('Nama Anda wajib diisi');return;}
@@ -771,7 +835,7 @@ try{const r=await post('/api/trees',{name,selfName:sn,selfGender:S.cg==='L'?'mal
 if(!r.j.ok){toast(ERR[r.j.code]||'Gagal membuat pohon ('+(r.j.code||r.status)+')');return;}
 S.nt='';S.dto=undefined;done();sheet();await refreshTrees();S.busy=false;await openTree(r.j.tree.id);}
 catch(x){toast('Tidak bisa terhubung ke server');}finally{S.busy=false;}}
-async function logout(){try{await post('/api/auth/logout',{});}catch(x){}S.acc=null;S.trees=null;S.tid=null;S.hmem={};S.hx={};S.people={};S.par=[];S.sp=[];done();sheet();tab('beranda');hdr();}
+async function logout(){try{await post('/api/auth/logout',{});}catch(x){}S.acc=null;S.trees=null;S.tid=null;S.hmem={};S.hx={};S.sv=[];S.pmap={};S.people={};S.par=[];S.sp=[];done();sheet();tab('beranda');hdr();}
 async function exportJson(){
 if(!S.tid)return;
 try{const r=await fetch('/api/trees/'+S.tid+'/export',{credentials:'same-origin'});
@@ -781,9 +845,9 @@ catch(x){toast('Tidak bisa terhubung ke server');}}
 // jalankan satu aksi tulis: kunci ganda-ketuk, muat ulang dari server, tampilkan peringatan lunak dari backend
 async function run(fn,okMsg){
 if(S.busy)return;S.busy=true;
-try{const warns=await fn();await reload();const wm=(warns||[]).map(w=>WARN[w]).filter(Boolean).join(' ');
+S.lastPending=false;try{const warns=await fn();await reload();const wm=(warns||[]).map(w=>WARN[w]).filter(Boolean).join(' ');
 if(S.focus&&!P(S.focus))S.focus=S.me||Object.keys(S.people)[0];
-done();ctr(tree());sheet();hdr();toast((okMsg||'Tersimpan')+(wm?'. '+wm:''));}
+done();ctr(tree());sheet();hdr();toast((S.lastPending?'Diajukan, menunggu persetujuan Owner atau Admin':(okMsg||'Tersimpan'))+(wm?'. '+wm:''));}
 catch(e){toast(errMsg(e));try{await reload();tree();}catch(x){}}
 finally{S.busy=false;}}
 function personFields(f){const o={display_name:f.name};if(f.g==='L')o.gender='male';else if(f.g==='P')o.gender='female';
@@ -826,16 +890,15 @@ if(wy!==ow){if(w){a.death_date=wy;a.death_precision=dtp(wy,false);}else{a.death_
 if(!!f.c!==!!p.c)a.confirmation=f.c?'confirmed':'unverified';
 // "Isi identitas": mengganti nama placeholder lewat person_edit; server melepas penanda placeholder sendiri.
 const sn=(f.src||'').trim();if(sn!==(p.sn||''))a.source_note=sn||null;
-const bvCh=(!!f.bv!==!!S.bvs[id]);if(bvCh)S.bvs[id]=!!f.bv;
 const ops=[],dels=[],TYK={biologis:'biological',adopsi:'adoptive',wali:'guardian'};
 Object.entries(f.cpe||{}).forEach(([ri,c])=>{const r=S.sp[+ri];if(!r||!r.id)return;const u=spUpd(r,{t:c.t,...rout(c,c.t==='cerai')});if(u)ops.push(['partnership',u]);});
 Object.entries(f.par||{}).forEach(([t,d])=>{[['cA','sA','father'],['cI','sI','mother']].forEach(([c,sl,role])=>{if(d[c]===d[sl])return;
 if(d[sl])ops.push(['parent_child',{action:'create',child_id:id,parent_id:d[sl],relation_type:TYK[t]||'biological',parent_role:role}]);
 if(d[c]){const e=S.par.find(l=>l.c===id&&l.p===d[c]&&l.t===t);if(e&&e.id)dels.push({action:'delete',edge_id:e.id});}});});
-if(!Object.keys(a).length&&!ops.length&&!dels.length){toast(bvCh?'Pengaturan tanggal lahir belum tersambung ke server (hanya berlaku di sesi ini).':'Tidak ada perubahan');return;}
+if(!Object.keys(a).length&&!ops.length&&!dels.length){toast('Tidak ada perubahan');return;}
 // urutan: ubah data, lalu buat relasi baru, terakhir hapus yang lama (bila gagal di tengah, tidak ada yang hilang)
 await run(async()=>{const w=[];if(Object.keys(a).length)w.push(...((await change('person_edit',a,id)).warnings||[]));
-for(const[k,u]of ops)w.push(...((await change(k,u)).warnings||[]));for(const u of dels)await change('parent_child',u);return w;},'Perubahan tersimpan'+(bvCh?'. Pengaturan tanggal lahir belum tersambung ke server (hanya berlaku di sesi ini).':''));}
+for(const[k,u]of ops)w.push(...((await change(k,u)).warnings||[]));for(const u of dels)await change('parent_child',u);return w;},'Perubahan tersimpan');}
 async function commit(id,isNew){
 const f=S.form;if(!f)return;const X=f.of,k=f.k,ty=EN_T[f.ty]||'biological';
 const prole=f.role||roleOfG(f.g);
@@ -844,8 +907,7 @@ let myRole='';if(k==='child'){myRole=roleOfG(P(X).g)||f.role;if(!myRole){toast('
 const warns=[];
 await run(async()=>{
 if(k==='spouse'){
-let pid=id;if(isNew)pid=(await change('person_create',personFields(f))).personId;
-const a={action:'create',person_a:X,person_b:pid,status:f.ss==='cerai'?'divorced':'married'};
+const a={action:'create',person_a:X,status:f.ss==='cerai'?'divorced':'married'};if(isNew)a.new_person=personFields(f);else a.person_b=id;
 const sy=f.rel&&f.rel.y;if(sy)a.start_year=+sy;
 // BACKEND-TODO tahun cerai (f.rel.ya) dan bulan/tanggal nikah (f.rel.yd/yad): nama field di server belum diketahui, jadi tidak dikirim.
 warns.push(...((await change('partnership',a)).warnings||[]));
@@ -869,8 +931,6 @@ S.focus=X;return warns;},'Tersimpan');}
 async function phCreate(role){const X=S.sel;if(!X)return;
 const nm=(role==='father'?'Ayah':'Ibu')+' dari '+P(X).n;
 await run(async()=>{const r=await change('parent_child',{action:'create',child_id:X,relation_type:'biological',parent_role:role,new_person:{display_name:nm,gender:role==='father'?'male':'female',is_placeholder:true}});S.focus=X;return r.warnings;},'Orang tua belum diketahui ditambahkan');}
-// BACKEND-TODO alur persetujuan (slider geser di tab Approval): belum ada di klien maupun server (server membalas needs_proposal)
-function resolve(){toast('Alur persetujuan belum tersambung');}
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#dtn>summary'))setTimeout(()=>{const d=$('#dtn');if(d)S.dto=d.open;},0);});
 document.addEventListener('toggle',e=>{const d=e.target;if(d.classList&&d.classList.contains('ac')){if(d.open)S.mo=d.dataset.k;else if(S.mo===d.dataset.k)S.mo='';}},true);
 document.addEventListener('input',e=>{const i=e.target.id;if(i==='jrr')S.jrt=e.target.value;if(i==='gn')S.gn=e.target.value;if(i==='nt')S.nt=e.target.value;if(i==='ns')S.ns=e.target.value;if(i==='jc')S.jc=e.target.value;if(i==='jm')S.jm=e.target.value;});
@@ -878,36 +938,37 @@ document.addEventListener('input',e=>{const i=e.target.id;if(i==='jrr')S.jrt=e.t
 const lg=t=>S.log.push((S.role==='owner'?'Owner':'Contributor')+': '+t);
 const jrole=r=>(S.jrole||{})[r]||'viewer';
 const jrform=r=>`<div class="rf"><div class="m">Pemohon: ${esc(r.name)} (${esc(r.email)})</div><label for="jrr">Alasan penolakan (wajib, maks 300 karakter)</label><div class="cr">${['Bukan anggota keluarga','Belum yakin'].map(x=>`<button class="ch" data-act="jrq" data-id="${x}">${x}</button>`).join('')}</div><input id="jrr" maxlength="300" value="${esc(S.jrt||'')}" autocomplete="off"><div class="g2"><button class="b" data-act="jrsend" data-id="${r.id}">Kirim penolakan</button><button class="b o2" data-act="jrcancel">Batal</button></div></div>`;
-const jcard=r=>`<div class="c"><div><b>${esc(r.name)}</b> <span class="m">${esc(r.email)}</span></div>${r.message?`<div>“${esc(r.message)}”</div>`:''}`+(S.jrej===String(r.id)?jrform(r):`<div class="m"><b>Beri peran</b></div>${[['viewer','Viewer','Hanya melihat pohon'],['contributor','Contributor','Bisa mengajukan perubahan']].map(([v,l,d])=>`<label class="rd${jrole(r.id)===v?' on':''}" data-act="jrole" data-id="${r.id}|${v}"><input type="radio" name="jr${r.id}" value="${v}"${jrole(r.id)===v?' checked':''}><span><b>${l}</b><span class="m">${d}</span></span></label>`).join('')}<div class="sl" data-act="slh" role="group" aria-label="Setujui atau tolak"><span class="sl-l">${ICs('M5 12l5 5L20 7')} Setujui</span><span class="sl-r">Tolak ${ICs('M6 6l12 12M18 6L6 18')}</span><button class="sl-th" data-id="J:${r.id}" aria-label="Geser ke kiri untuk menyetujui, ke kanan untuk menolak"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></button></div>`)+'</div>';
+const jcard=r=>`<div class="c"><div><b>${esc(r.name)}</b> <span class="m">${esc(r.email)}</span></div>${r.message?`<div>“${esc(r.message)}”</div>`:''}`+(S.jrej===String(r.id)?jrform(r):`<div class="m"><b>Beri peran</b></div>${[['viewer','Viewer','Hanya melihat pohon'],['contributor','Contributor','Bisa mengajukan perubahan']].map(([v,l,d])=>`<label class="rd${jrole(r.id)===v?' on':''}" data-act="jrole" data-id="${r.id}|${v}"><input type="radio" name="jr${r.id}" value="${v}"${jrole(r.id)===v?' checked':''}><span><b>${l}</b><span class="m">${d}</span></span></label>`).join('')}${TAPB('J:'+r.id)}<div class="sl" data-act="slh" role="group" aria-label="Setujui atau tolak"><span class="sl-l">${ICs('M5 12l5 5L20 7')} Setujui</span><span class="sl-r">Tolak ${ICs('M6 6l12 12M18 6L6 18')}</span><button class="sl-th" data-id="J:${r.id}" aria-label="Geser ke kiri untuk menyetujui, ke kanan untuk menolak"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></button></div>`)+'</div>';
 function views(){
-const reqs=S.reqs||[],n=S.props.length+reqs.length,hd=t=>`<div class="t" style="font-size:calc(22px*var(--ts,1))">${t}</div>`,a=S.acc;
+const reqs=S.reqs||[],n=pendN()+reqs.length,hd=t=>`<div class="t" style="font-size:calc(22px*var(--ts,1))">${t}</div>`,a=S.acc;
 const AE={access_denied:'Login dibatalkan.',state_invalid:'Sesi login kedaluwarsa, coba lagi.',email_not_verified:'Email Google belum terverifikasi.',network:'Tidak bisa terhubung ke server.',guest_invalid:'Link ini sudah dipakai atau kedaluwarsa. Minta link baru ke pengelola.'};
 const LOGIN='<a class="b" href="/api/auth/google" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Masuk dengan Google</a>';
 let home;
-if(a===undefined)home='<div class="c">Memuat…</div>';
+if(a===undefined)home=SKL;
 else if(!a)home=hd('Family Tree')+(lsGet(JK)?'<div class="warn">Anda diundang bergabung ke sebuah pohon keluarga. Masuk dulu untuk melanjutkan.</div>':'<div class="m">Masuk untuk membuka atau membuat pohon keluarga.</div>')+(S.authErr?`<div class="warn">${esc(AE[S.authErr]||'Login gagal ('+S.authErr+').')}</div>`:'')+LOGIN;
 else home=`<div class="rw" style="justify-content:flex-start;gap:12px"><div class="av" aria-hidden="true">${esc(((a.displayName||a.email)[0]||'?').toUpperCase())}</div><div>${hd('Halo, '+esc(a.displayName||a.email))}<div class="m">Pilih pohon keluarga yang mau dibuka</div></div></div>
 ${S.jn?`<div class="c" style="border:2px solid var(--acc)"><div class="t">Gabung ke “${esc(S.jn.treeName)}”?</div><div class="m">Pengelola: ${S.jn.managers.map(esc).join(', ')}</div><label for="jm">Pesan singkat untuk pengelola (opsional)</label><input id="jm" maxlength="200" value="${esc(S.jm||'')}" placeholder="mis. Saya sepupu Ahmad dari Bekasi" autocomplete="off"><div class="m">Pengelola menyetujui dulu. Sebelum itu pohonnya belum bisa Anda lihat.</div><div class="g2"><button class="b" data-act="jsend">Ajukan bergabung</button><button class="b o2" data-act="jcancel">Batal</button></div></div>`:''}
+${S.lerr?ERRB('Daftar pohon tidak bisa dimuat','retry'):''}${S.trees===null?SKL:''}
 <div${S.jn?' class="dim2" aria-hidden="true"':''}>${(S.trees||[]).map(t=>`<div class="tcw${t.id===S.tid?' cur':''}"><button class="tc" data-act="open" data-id="${t.id}"><div class="rw"><b class="t">${esc(t.name)}</b><span class="bd2 on">${ROLE[t.role]||esc(t.role)}</span></div><b style="color:var(--acc)">Buka pohon ›</b></button>${hmBlock(t)}</div>`).join('')}
 ${(S.pend||[]).map(p=>`<div class="tc" style="border-style:dashed"><div class="rw"><b class="t">${esc(p.treeName)}</b><span class="bd2">Menunggu</span></div><div class="m">Permintaan sudah terkirim. Mengajukan lagi tidak mempercepat; hubungi pengelola supaya segera disetujui. Isi pohon belum bisa dilihat.</div><a class="b o2" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:8px" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent('Halo, saya sudah mengajukan bergabung ke pohon "'+p.treeName+'" di Family Tree. Mohon disetujui ya.')}">Ingatkan pengelola lewat WhatsApp</a></div>`).join('')}
-${!(S.trees||[]).length&&!(S.pend||[]).length&&!S.jn?'<div class="c">Belum ada pohon. Buat yang pertama di bawah, atau gabung dengan tautan dari pengelola.</div>':''}
+${!(S.trees||[]).length&&!(S.pend||[]).length&&!S.jn&&!S.lerr?'<div class="c">Belum ada pohon. Buat yang pertama di bawah, atau gabung dengan tautan dari pengelola.</div>':''}
 </div><div class="g2" style="margin-top:auto"><button class="b" data-act="hnew">Buat pohon baru</button><button class="b o2" data-act="hjoin">Gabung undangan</button></div>`;
 $('#nb').textContent=n||'';
 $('#v-beranda').innerHTML=home;
-const jr=reqs.length?`<div class="h">Permintaan bergabung (${reqs.length})</div>`+reqs.map(jcard).join('')+'<div class="m">Viewer hanya melihat. Contributor mengajukan perubahan (alur persetujuan perubahan belum tersambung di versi ini).</div>':'';
-$('#v-setuju').innerHTML=hd('Approval')+'<div class="m">Alur persetujuan perubahan belum tersambung ke server di versi ini. Selama Anda satu-satunya pengelola, perubahan langsung tersimpan.</div>'+jr+plist2();
+const jr=reqs.length?`<div class="h">Permintaan bergabung (${reqs.length})</div>`+reqs.map(jcard).join('')+'<div class="m">Viewer hanya melihat. Contributor mengajukan perubahan, disetujui Owner atau Admin.</div>':'';
+$('#v-setuju').innerHTML=SWB()+hd('Approval')+(S.boot&&S.role==='owner'?'<div class="m">Selama Anda satu-satunya pengelola, perubahan langsung tersimpan tanpa pengajuan.</div>':'')+(S.merr?ERRB('Daftar permintaan tidak bisa dimuat','retry'):'')+jr+plist2();
 const ts=Math.round(S.ts*100),act=S.codeSt&&S.codeSt.active;
 const acc=(k,ti,body,chip)=>`<details class="ac" name="mn" data-k="${k}"${S.mo===k?' open':''}><summary><span>${ti}</span>${chip||''}</summary><div class="acb">${body}</div></details>`;
-const GUESTH=`<div class="c"><div class="m">Untuk keluarga yang tidak punya akun Google. Link hanya bisa dipakai satu kali, di satu HP.</div><label for="gn">Nama orangnya</label><input id="gn" value="${esc(S.gn||'')}" maxlength="100" autocomplete="off"><div class="cr">${[['viewer','Viewer (hanya lihat)'],['contributor','Contributor (mengajukan)']].map(([v,l])=>`<button class="ch${(S.gr||'viewer')===v?' on':''}" data-act="gr" data-id="${v}" aria-pressed="${(S.gr||'viewer')===v}">${l}</button>`).join('')}</div><button class="b" data-act="gmake">Buat link</button>${S.glink?`<div class="warn"><b>Link untuk ${esc(S.glink.name)}</b> (hanya tampil sekarang)<input id="gl" readonly value="${esc(S.glink.url)}"><button class="b" data-act="gshare">Kirim / salin</button></div>`:''}</div>`,CODEH=`<div class="c"><div class="m">${act?'Tautan aktif. Siapa pun yang memegangnya bisa mengajukan bergabung, tetapi tetap Anda yang menyetujui dan memilih perannya.':'Belum ada tautan aktif.'}</div>${S.code?`<input id="lk" readonly value="${esc(linkOf())}"><div class="g2"><button class="b" data-act="copylink">Salin tautan</button><button class="b o2" data-act="sharelink">Bagikan</button></div><div class="m">Tautan hanya ditampilkan sekarang. Kalau hilang, buat tautan baru (yang lama otomatis mati).</div>`:''}<button class="b o2" data-act="mkcode">${act?'Buat tautan baru (yang lama mati)':'Buat tautan'}</button>${act?'<button class="b o2" data-act="rvcode">Cabut tautan</button>':''}</div>`,UIH=`<div class="c"><div class="rw"><label for="tsr">Ukuran teks</label><b id="tsv">${ts}%</b></div><input id="tsr" type="range" min="90" max="190" step="5" value="${ts}"><label>Bahasa</label><div class="cr">${[['id','Indonesia'],['en','English']].map(([v,l])=>`<button class="ch${S.lang===v?' on':''}" data-act="lang" data-id="${v}" aria-pressed="${S.lang===v}">${l}</button>`).join('')}</div></div>`,iv=S.iv||'google';
+const GUESTH=`<div class="c"><div class="m">Untuk keluarga yang tidak punya akun Google. Link hanya bisa dipakai satu kali, di satu HP.</div><label for="gn">Nama orangnya</label><input id="gn" value="${esc(S.gn||'')}" maxlength="100" autocomplete="off"><div class="cr">${[['viewer','Viewer (hanya lihat)'],['contributor','Contributor (mengajukan)']].map(([v,l])=>`<button class="ch${(S.gr||'viewer')===v?' on':''}" data-act="gr" data-id="${v}" aria-pressed="${(S.gr||'viewer')===v}">${l}</button>`).join('')}</div><button class="b" data-act="gmake">Buat link</button>${S.glink?`<div class="warn"><b>Link untuk ${esc(S.glink.name)}</b> (hanya tampil sekarang)<input id="gl" readonly value="${esc(S.glink.url)}"><button class="b" data-act="gshare">Kirim / salin</button></div>`:''}</div>`,CODEH=`<div class="c"><div class="m">${act?'Tautan aktif. Siapa pun yang memegangnya bisa mengajukan bergabung, tetapi tetap Anda yang menyetujui dan memilih perannya.':'Belum ada tautan aktif.'}</div>${S.code?`<input id="lk" readonly value="${esc(linkOf())}"><div class="g2"><button class="b" data-act="copylink">Salin tautan</button><button class="b o2" data-act="sharelink">Bagikan</button></div><div class="m">Tautan hanya ditampilkan sekarang. Kalau hilang, buat tautan baru (yang lama otomatis mati).</div>`:''}<button class="b o2" data-act="mkcode">${act?'Buat tautan baru (yang lama mati)':'Buat tautan'}</button>${act?'<button class="b o2" data-act="rvcode">Cabut tautan</button>':''}</div>`,UIH=`<div class="c"><div class="rw"><label for="tsr">Ukuran teks</label><b id="tsv">${ts}%</b></div><div class="tsr"><button class="ch" data-act="tsd" data-id="-5" aria-label="Perkecil teks">−</button><input id="tsr" type="range" min="90" max="190" step="5" value="${ts}"><button class="ch" data-act="tsd" data-id="5" aria-label="Perbesar teks">+</button></div><label>Bahasa</label><div class="cr">${[['id','Indonesia'],['en','English']].map(([v,l])=>`<button class="ch${S.lang===v?' on':''}" data-act="lang" data-id="${v}" aria-pressed="${S.lang===v}">${l}</button>`).join('')}</div>${TAPSET()}</div>`,iv=S.iv||'google';
 const INVH=`<div class="cr"><button class="ch${iv==='google'?' on':''}" data-act="ivt" data-id="google" aria-pressed="${iv==='google'}">Punya akun Google</button><button class="ch${iv==='email'?' on':''}" data-act="ivt" data-id="email" aria-pressed="${iv==='email'}">Tanpa email</button></div>`+(iv==='google'?CODEH:GUESTH);
-const TREEH=`<div class="m">${esc(S.tname||'')} · ${ROLE[S.role]||''}</div><button class="b o2" data-act="export">Ekspor JSON</button><div class="m">Bukan backup penuh: tanggal lahir yang tersembunyi tidak ikut.</div>`;
-$('#mn').innerHTML=hd('Menu')+`<div class="c"><div class="rw"><div><b>${a?esc(a.email):'Belum masuk'}</b>${S.tid?`<div class="m">${ROLE[S.role]||''} · ${esc(S.tname||'')}</div>`:''}</div>${a?'<button class="ch" data-act="logout">Keluar</button>':''}</div></div>`
+const TREEH=`<div class="m">${esc(S.tname||'')} · ${ROLE[S.role]||''}</div><button class="b o2" data-act="export">Ekspor JSON</button><div class="m">Bukan backup penuh: email, usulan, dan audit tidak ikut.</div>`;
+$('#mn').innerHTML=SWB()+hd('Menu')+`<div class="c"><div class="rw"><div><b>${a?esc(a.email):'Belum masuk'}</b>${S.tid?`<div class="m">${ROLE[S.role]||''} · ${esc(S.tname||'')}</div>`:''}</div>${a?'<button class="ch" data-act="logout">Keluar</button>':''}</div></div>`
 +(S.tid&&S.role==='owner'?acc('inv','Undang orang',INVH):'')
 +(S.tid&&['owner','admin'].includes(S.role)?acc('tree','Pohon dan ekspor',TREEH):'')
 +acc('ui','Tampilan',UIH);
 }
 
-function tab(id){if(id==='pohon'&&!S.tid){toast('Pilih atau buat pohon dulu');id='beranda';}if(S.tid&&(id==='setuju'||id==='menu'))mg();if(id==='beranda'&&S.acc)refreshTrees().then(()=>hdr()).catch(()=>{});S.tab=id;done();sheet();document.querySelectorAll('.vs').forEach(v=>v.classList.toggle('on',v.id==='v-'+id));document.querySelectorAll('.tb').forEach(b=>b.classList.toggle('on',b.dataset.id===id));if(id==='pohon'){rf();ctr(tree());}}
+function tab(id){if(id==='pohon'&&!S.tid){toast('Pilih atau buat pohon dulu');id='beranda';}if(S.tid&&(id==='setuju'||id==='menu'))mg();if(S.tid&&id==='setuju')reload().then(()=>hdr()).catch(()=>{});if(id==='beranda'&&S.acc)refreshTrees().then(()=>hdr()).catch(()=>{});S.tab=id;done();sheet();document.querySelectorAll('.vs').forEach(v=>v.classList.toggle('on',v.id==='v-'+id));document.querySelectorAll('.tb').forEach(b=>b.classList.toggle('on',b.dataset.id===id));if(id==='pohon'){rf();ctr(tree());}}
 function tracePath(a,b){
 const adj={},add=(x,y,t,d)=>{(adj[x]=adj[x]||[]).push([y,t,d]);};
 S.par.forEach(l=>{if(l.pend)return;const t=l.t==='biologis'?'kandung':l.t,d=l.t!=='biologis';add(l.c,l.p,'anak '+t+' dari',d);add(l.p,l.c,'orang tua '+t+' dari',d);});
@@ -989,17 +1050,18 @@ case'search':S.ui='search';S.sel=null;S.sq='';sheet();{const i=$('#sq');if(i)i.f
 case'spick':S.focus=id;if(S.path&&(S.focus===S.anchor||!pathInfo(S.focus,S.anchor)))S.path=false;done();ctr(tree());sheet();break;
 case'trace':S.ui='trace';S.tr=null;S.tq='';S.tn=5;sheet();break;
 case'del':S.ui='del';sheet();break;case'back':S.ui='person';sheet();break;case'delok':{const id=S.sel;if(!id||id===S.me||(!P(id).u&&chOf(id).some(c=>parOf(c).length<2)))break;run(async()=>{const r=await change('archive',{},id);return r.warnings;},'Orang dihapus');break;}case'tpick':S.tr=id;S.tn=5;sheet();break;case'tmore':{const sh=$('#sh'),st=sh.scrollTop;S.tn=(S.tn||5)+5;sheet();sh.scrollTop=st;break;}case'tchg':S.tr=null;sheet();break;
-case'ok':resolve(+id,true);break;
-case'no':S.rej=+id;S.rejText='';hdr();sheet();break;
+case'apt':S.at=id;hdr();break;
+case'papall':decideP(id,'approve_chain');break;
+case'pcancel':{const q=S.sv.find(r=>r.id===id);if(q&&q.descendants>0&&!confirm('Ada '+q.descendants+' kartu di belakang '+pmain(q)+'. Semuanya ikut dibatalkan.'))break;decideP(id,'cancel').then(()=>{if(S.ui==='person')done();tree();sheet();});break;}
 case'rq':S.rejText=id;hdr();break;
-case'rsend':{const t=(S.rejText||'').trim();if(!t){toast('Alasan wajib diisi');break;}resolve(+id,false,t);break;}
+case'rsend':{const t=(S.rejText||'').trim();if(!t){toast('Alasan wajib diisi');break;}decideP(id,'reject',t);break;}
 case'rcancel':S.rej=null;hdr();break;
 case'okw':sync();f.okw=true;save();break;
 case'nw':f.warn=null;sheet();break;
 case'col':{const sn=snap(),pid=id.slice(2).split('|')[0],o=layout().pos[pid];if(S.tog.has(id))S.tog.delete(id);else S.tog.add(id);const L=tree(),n=L.pos[pid];if(o&&n){S.x+=(o.x-n.x)*S.z;S.y+=(o.y-n.y)*S.z;ap();}glide(sn,pid);break;}
 case'up':{const sn=snap(),o=layout().pos[S.focus];S.up=Math.max(0,S.up+(+id));const L=tree(),n=L.pos[S.focus];if(o&&n){S.x+=(o.x-n.x)*S.z;S.y+=(o.y-n.y)*S.z;ap();}glide(sn,el.dataset.for||S.focus);break;}
 case'me':S.focus=S.me;S.path=false;S.tog.clear();S.hint=null;S.up=0;S.z=.9;done();sheet();ctr(tree());break;
-case'loc':{const q=S.props.find(r=>r.id===+id);if(!q||!q.at)break;S.path=false;S.tog.clear();S.focus=q.at.find(i=>P(i))||S.focus;S.hint=new Set(q.at);tab('pohon');clearTimeout(hT);hT=setTimeout(()=>{S.hint=null;tree();},8000);toast('Posisi ditandai kuning di pohon');break;}
+case'loc':{const q=S.sv.find(r=>r.id===id);if(!q)break;const at=atOf(q);if(!at.length)break;S.path=false;S.tog.clear();S.focus=at[0];S.hint=new Set(at);tab('pohon');clearTimeout(hT);hT=setTimeout(()=>{S.hint=null;tree();},8000);toast('Posisi ditandai kuning di pohon');break;}
 case'path':{if(S.path){S.path=false;S.tog.clear();}else if(S.focus===S.anchor){toast('Fokus sama dengan acuan');break;}else if(!pathInfo(S.focus,S.anchor)){toast('Tidak ada jalur keturunan. Pakai Telusuri hubungan.');break;}else{S.path=true;S.tog.clear();}ctr(tree());break;}
 case'anchor':S.anchor=S.sel;if(S.path&&(S.focus===S.anchor||!pathInfo(S.focus,S.anchor))){S.path=false;toast('Acuan diganti, jalur dimatikan');}else toast('Acuan diganti');done();ctr(tree());sheet();break;
 case'tshow':{const fr=S.sel,to=S.tr;if(!to)break;if(!pathInfo(fr,to)){toast('Jalur lewat pasangan, belum bisa digambar di pohon');break;}S.focus=fr;S.anchor=to;S.path=true;S.tog.clear();done();ctr(tree());sheet();break;}
@@ -1026,6 +1088,16 @@ case'jrole':{const p=id.split('|');S.jrole=S.jrole||{};S.jrole[p[0]]=p[1];hdr();
 case'jrq':S.jrt=id;hdr();break;
 case'jrcancel':S.jrej=null;hdr();break;
 case'jrsend':{const x=(S.jrt||'').trim();if(!x){toast('Alasan wajib diisi');break;}decideReq(id+'|reject',x);break;}
+case'slyes':slYes(id);break;
+case'slno':slNo(id);break;
+case'tapm':setTap(id==='1');break;
+case'tsd':setTs(Math.max(90,Math.min(190,Math.round(S.ts*100)+(+id))));break;
+case'retry':refreshTrees().then(()=>S.tid?mg():0).then(()=>hdr());break;
+case'swo':S.ui='sw';sheet();break;
+case'nto':S.ui='nt';lsSet('ft.bn.'+S.tid,iso(new Date()));sheet();hdr();break;
+case'ntgo':S.focus=id;S.path=false;tab('pohon');break;
+case'swgo':done();sheet();openTree(id);break;
+case'cfok':{const c=S.cf;S.cf=null;done();sheet();if(c)(c.k==='rm'?memAct(c.spec,c.tid,true):guestRe(c.spec,c.tid,true));break;}
 case'mrole':case'mdel':memAct(id,el.dataset.t);break;
 case'rdx':{try{localStorage.setItem('ft.rd',JSON.stringify([...rdIds(),id]));}catch(x){}hdr();break;}
 case'gmake':guestMake();break;
@@ -1033,8 +1105,6 @@ case'gr':S.gr=id;hdr();break;
 case'mre':guestRe(id,el.dataset.t);break;
 case'hmt':{const t=(S.trees||[]).find(x=>String(x.id)===id);if(!t)break;S.hx[t.id]=!hmOpen(t);if(S.hx[t.id])hmLoad(t.id);hdr();break;}
 case'hinv':(async()=>{if(String(S.tid)!==id)await openTree(id);if(String(S.tid)!==id)return;S.iv='google';S.mo='inv';tab('menu');})();break;
-case'bvt':sync();f.bv=!f.bv;rerender();break;
-case'bvq':f.bvq=!f.bvq;rerender();break;
 case'gshare':shareG();break;
 case'mkcode':makeCode();break;
 case'rvcode':revokeCode();break;
@@ -1059,13 +1129,14 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 // keterangan garis (P0-6)
 const LEG=[['Orang tua dan anak, kandung','<path d="M2 8H58"/>'],['Adopsi','<path d="M2 8H58" stroke-dasharray="10 5"/>'],['Tiri','<path d="M2 8H58" stroke-dasharray="2 5" stroke-linecap="round"/>'],['Anak asuh, orang tua wali','<path d="M2 8H58" stroke-dasharray="10 4 2 4"/>'],['Menikah, pasangan sekarang paling dekat','<path d="M2 5H58M2 11H58"/>'],['Cerai: label ✕ Cerai di atas garis, mantan lebih jauh dari pasangan sekarang','<path d="M2 10H58M2 15H58"/><path d="M26 1l7 6M33 1l-7 6"/>'],['Pasangan kedua dan seterusnya: garis ganda lewat di atas kartu pasangan yang lebih dekat','<path d="M2 9H9V2H49V9H58M2 15H15V8H43V15H58"/>'],['Menunggu persetujuan','<rect x="2" y="1" width="22" height="14" rx="4" stroke-width="3" stroke-dasharray="4 3" class="pdx"/><path d="M28 8H58" stroke-width="5" class="pdx"/>']];
 function initPanels(){
-$('#ktp').innerHTML='<div class="h">Legend garis</div>'+LEG.map(([t,d])=>`<div class="lr"><svg width="60" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${d}</svg><span>${t}</span></div>`).join('')+'<div class="h" style="margin-top:6px">Legend kotak</div><div class="lr"><em class="no" style="position:static">3</em><span>Anak ke-3 dari orang tuanya (urut tahun lahir)</span></div><div class="lr"><b>1935 – 1999</b><span>Tahun lahir – tahun wafat</span></div><div class="lr"><b class="sx m">♂</b><span>Laki-laki</span><b class="sx f" style="margin-left:14px">♀</b><span>Perempuan</span></div><div class="lr"><em class="tag bt" style="position:static;transform:none">Adopsi</em><span>Jenis hubungan ke orang tua</span></div>';
+$('#ktp').innerHTML='<div class="h">Legend garis</div>'+LEG.map(([t,d])=>`<div class="lr"><svg width="60" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${d}</svg><span>${t}</span></div>`).join('')+'<div class="h" style="margin-top:6px">Legend kotak</div><div class="lr"><em class="no" style="position:static">3</em><span>Anak ke-3 dari orang tuanya (urut tahun lahir)</span></div><div class="lr"><b>1935 – 1999</b><span>Tahun lahir – tahun wafat</span></div><div class="lr"><b>14 Jun 1990</b><span>Tanggal lahir (orang yang masih hidup, bila lengkap)</span></div><div class="lr"><b>🎂</b><span>Ulang tahun hari ini</span></div><div class="lr"><b class="sx m">♂</b><span>Laki-laki</span><b class="sx f" style="margin-left:14px">♀</b><span>Perempuan</span></div><div class="lr"><em class="tag bt" style="position:static;transform:none">Adopsi</em><span>Jenis hubungan ke orang tua</span></div>';
 }
 initPanels();fsIcon();
 
 // P0-8: bahasa dan ukuran teks. String baru cukup ditambah ke D.en (kunci = teks Indonesia).
 const D={id:{'Home':'Beranda','Approval':'Persetujuan','Legend':'Keterangan','Legend garis':'Keterangan garis','Legend kotak':'Keterangan kotak'},
-en:{'Anggota':'Members','Pengelola':'Managers','Undang orang':'Invite people','Tampilkan tanggal lahir lengkap':'Show full birth date','Pohon':'Tree','Beranda':'Home','Persetujuan':'Approval','Keterangan':'Legend','Keterangan garis':'Line legend','Keterangan kotak':'Box legend','Menu':'Menu','Jalur ke acuan':'Path to reference',
+en:{'Daftar pohon tidak bisa dimuat':'Tree list could not be loaded','Daftar permintaan tidak bisa dimuat':'Request list could not be loaded','Server tidak menjawab. Cek koneksi, lalu coba lagi.':'The server is not responding. Check your connection and try again.','Coba lagi':'Try again','Tidak ada koneksi. Perubahan belum bisa disimpan.':'No connection. Changes cannot be saved yet.','Pohon saya':'My trees','Sedang dibuka':'Currently open','Ganti pohon':'Switch tree','Cara menyetujui usulan':'How to approve','Geser':'Slide','Ketuk tombol':'Tap buttons','Disimpan di perangkat ini.':'Saved on this device.','Ya, keluarkan':'Yes, remove','Buat link baru':'Create new link','Profil dan relasinya tetap ada. Dia tidak bisa membuka pohon ini lagi.':'Their profile and relationships stay. They can no longer open this tree.','HP lamanya langsung keluar dan link lama mati. Tanpa email, dia tidak bisa masuk lagi sebelum menerima link baru.':'Their old phone is signed out and the old link stops working. With no email, they cannot sign in again until they get a new link.','Perkecil teks':'Smaller text','Perbesar teks':'Larger text','Tanpa email (login lewat link)':'No email (sign in via link)','Anda satu-satunya pengelola. Undang satu Admin agar perubahan bisa ditinjau.':'You are the only manager. Invite one Admin so changes can be reviewed.','Hanya nama dan peran Owner dan Admin. Email tidak ditampilkan.':'Only the names and roles of Owners and Admins. Emails are not shown.','Sesi habis hari ini':'Session ended today','Sesi berakhir dalam 1 hari':'Session ends in 1 day','Notifikasi':'Notifications','Hari ini':'Today','Besok':'Tomorrow','Tidak ada ulang tahun dalam 7 hari ke depan.':'No birthdays in the next 7 days.','Notifikasi usulan dan permintaan bergabung menyusul (butuh server).':'Proposal and join-request notifications are coming (needs the server).','Tanggal lahir (orang yang masih hidup, bila lengkap)':'Birth date (living people, when complete)','Ulang tahun hari ini':'Birthday today','Tahun lahir – tahun wafat':'Birth year – death year','Batalkan pengajuan':'Cancel request',
+'Tidak ada yang menunggu Anda.':'Nothing is waiting for you.','Tidak ada pengajuan Anda yang menunggu.':'None of your requests are waiting.','Belum ada riwayat.':'No history yet.','Dibatalkan':'Cancelled','Kedaluwarsa':'Expired','Perlu diajukan ulang':'Needs resubmission','Tambah orang':'Add person','Hapus orang':'Delete person','Relasi orang tua-anak':'Parent-child link','Pasangan':'Partner','Perubahan':'Change','Diajukan, menunggu persetujuan Owner atau Admin':'Submitted, awaiting Owner or Admin approval','Masuk daftar persetujuan Owner atau Admin.':'Goes to an Owner or Admin for approval.','Pengajuan dibatalkan':'Request cancelled','Setujui kartu induknya dulu, atau pakai Setujui semua.':'Approve the parent card first, or use Approve all.','Diajukan saya':'My requests','Menunggu saya':'Waiting for me','Anggota':'Members','Pengelola':'Managers','Undang orang':'Invite people','Pohon':'Tree','Beranda':'Home','Persetujuan':'Approval','Keterangan':'Legend','Keterangan garis':'Line legend','Keterangan kotak':'Box legend','Menu':'Menu','Jalur ke acuan':'Path to reference',
 'Ketuk orang untuk mengedit. Geser dan cubit untuk menjelajah. Data hanya simulasi.':'Tap a person to edit. Drag and pinch to explore. Simulated data only.',
 'Perbesar':'Zoom in','Perkecil':'Zoom out','Layar penuh':'Full screen','Keluar layar penuh':'Exit full screen','Tutup':'Close','Lipat anak':'Collapse children','Tambah leluhur':'Add ancestors','Kurangi leluhur':'Show fewer ancestors','Setujui':'Approve','Tolak':'Reject',
 'Jadikan fokus':'Set as focus','Jadikan acuan':'Set as reference','Ubah data':'Edit details','Ajukan perubahan':'Propose change','Telusuri hubungan':'Trace relationship','Tambah relasi':'Add relation','+ Orang tua':'+ Parent','+ Pasangan':'+ Spouse','+ Anak':'+ Child','Hapus orang ini':'Delete this person',
@@ -1079,7 +1150,7 @@ en:{'Anggota':'Members','Pengelola':'Managers','Undang orang':'Invite people','T
 'Anggota dan akses':'Members and access','Audit log':'Audit log','Backup dan ekspor':'Backup and export','Ekspor JSON':'Export JSON','Akun':'Account','MFA: aktif':'MFA: on','Pengaturan tampilan':'Display settings','Ukuran teks':'Text size','Bahasa':'Language',
 'Hubungan belum ditemukan atau belum tercatat. Itu bukan berarti mereka tidak berkerabat.':'Relationship not found or not recorded yet. That does not mean they are unrelated.','Ajukan penambahan hubungan':'Propose adding a relationship','Telusuri':'Trace',
 'Belum ada aktivitas. Coba edit pohon.':'No activity yet. Try editing the tree.','Nama wajib diisi':'Name is required','Alasan wajib diisi':'Reason is required','Perubahan tersimpan':'Changes saved','Tersimpan':'Saved','↗ kartu asli':'↗ original card','Dukung Aplikasi Family Tree':'Support the Family Tree App','Cari':'Search','Buat pohon baru atau gabung':'Create a new tree or join one','Tahun nikah (opsional)':'Marriage year (optional)','Isi tahun dulu':'Fill in the year first','Isi bulan dulu':'Fill in the month first','Geser bulatan ke kiri untuk menyetujui, ke kanan untuk menolak':'Slide the circle left to approve, right to reject','Geser ke kiri untuk menyetujui, ke kanan untuk menolak':'Slide left to approve, right to reject','Setujui atau tolak':'Approve or reject','Ubah ›':'Edit ›','Hubungan pasangan (ketuk untuk ubah status dan tahun)':'Partner relationship (tap to edit status and years)','Hubungan pasangan':'Partner relationship','Tahun mulai (opsional)':'Start year (optional)','Tahun cerai (opsional)':'Divorce year (optional)','Tahun harus 4 angka':'Year must be 4 digits','Belum diketahui':'Unknown','? Status belum diketahui':'? Status unknown','Wafat':'Deceased','Tahun lahir (opsional)':'Birth year (optional)','Tahun wafat':'Death year','Orang tua kandung':'Biological parent','Orang tua angkat':'Adoptive parent','Orang tua lainnya':'Other parent','Bukan keduanya':'Neither of them','Meninggal, tahun belum diketahui.':'Deceased, year unknown.','Pilihan yang mati: sejenis kelamin dengan orang tua kandung pertama.':'Disabled: same gender as the first biological parent.','Tambah detail':'Add details','Tanggal lahir':'Date of birth','Tanggal meninggal':'Date of death','Sudah meninggal':'Deceased','Lengkap':'Full date','Tahun saja':'Year only','Tidak diketahui':'Unknown','Catatan sumber (opsional, maks 500 karakter)':'Source note (optional, max 500 characters)','Foto':'Photo','Ganti foto':'Change photo','Tampil dengan kata sekitar, bukan sebagai fakta pasti.':'Shown as "around", never as an exact fact.','Tahun harus berupa angka':'Year must be a number','Tampilkan lebih banyak':'Show more','Tampilkan jalur di pohon':'Show path in tree','Tidak ada jalur lain dalam batas 3 langkah tambahan.':'No other paths within 3 extra steps.','Langkah paling sedikit bukan berarti hubungan darah terdekat. ┄ berarti angkat, tiri, atau wali.':'Fewest steps does not mean the closest blood relation. ┄ means adopted, step, or guardian.','Orang tua belum diketahui':'Parent unknown','Isi identitas':'Fill in identity','Ayah':'Father','Ibu':'Mother','Profil kosong dibuat dulu. Identitasnya bisa diisi kapan saja tanpa memutus relasi.':'An empty profile is created first. Identity can be filled in any time without breaking the relationship.','Masuk daftar persetujuan Owner atau Admin lain.':'Goes to another Owner or Admin for approval.','Langsung tersimpan.':'Saved immediately.','Tetap isi di sini':'Fill in here anyway','Cari orang':'Search people','Nama atau nama panggilan':'Name or nickname','Ketik nama atau nama panggilan.':'Type a name or nickname.','Tidak ada hasil.':'No results.','Tidak ada hasil. Cari orang tua atau pasangannya, lalu tambahkan dari profilnya.':'No results. Search for their parent or spouse, then add from that profile.','Nama panggilan (opsional, hanya untuk pencarian)':'Nickname (optional, search only)'},
-rx:{en:[[/^Anggota \((\d+)\)$/,'Members ($1)'],[/^Pengelola \((\d+)\)$/,'Managers ($1)'],[/^(\d+) menunggu$/,'$1 pending'],[/^Halo, (.+)$/,'Hello, $1'],[/^Menunggu persetujuan \((\d+)\)$/,'Awaiting approval ($1)'],[/^Riwayat \((\d+)\)$/,'History ($1)'],[/^(\d+) perubahan menunggu persetujuan$/,'$1 changes awaiting approval'],[/^▸ (\d+) anak$/,'▸ $1 children'],[/^Anak ke-(\d+) dari (\d+)/,'Child $1 of $2'],[/^(\d+) hasil, 40 teratas ditampilkan\. Persempit pencarian\.$/,'$1 results, showing top 40. Narrow your search.'],[/^Jalur utama · (\d+) langkah$/,'Main path · $1 steps'],[/^Jalur lain \((\d+\+?)\)$/,'Other paths ($1)'],[/^Jalur (\d+) dari (\d+)$/,'Path $1 of $2'],[/^(\d+) langkah$/,'$1 steps'],[/^(.+) · sekarang$/,'$1 · current'],[/^(.+) · mantan$/,'$1 · former'],[/^(.+) · status belum diketahui$/,'$1 · status unknown'],[/^(.+) · jenis kelamin kosong$/,'$1 · gender not set'],[/^(.+) · pasangan lain$/,'$1 · other partner'],[/^(.+) · bukan pasangan tercatat$/,'$1 · not a recorded partner']],id:[]}};
+rx:{en:[[/^Sesi habis (\d+) hari lalu$/,'Session ended $1 days ago'],[/^Sesi berakhir dalam (\d+) hari$/,'Session ends in $1 days'],[/^Sisa sesi (\d+) hari$/,'$1 days of session left'],[/^Keluarkan (.+)\?$/,'Remove $1?'],[/^Buat ulang link (.+)\?$/,'Create a new link for $1?'],[/^🎂 (.+) ulang tahun ke-(\d+)$/,'🎂 $1 turns $2'],[/^Hari ini · (.+)$/,'Today · $1'],[/^Besok · (.+)$/,'Tomorrow · $1'],[/^(\d+) hari lagi · (.+)$/,'In $1 days · $2'],[/^Menunggu saya \((\d+)\)$/,'Waiting for me ($1)'],[/^Diajukan saya \((\d+)\)$/,'My requests ($1)'],[/^Setujui semua \((\d+)\)$/,'Approve all ($1)'],[/^(\d+) kartu menunggu di belakang kartu ini\.$/,'$1 cards waiting behind this one.'],[/^Anggota \((\d+)\)$/,'Members ($1)'],[/^Pengelola \((\d+)\)$/,'Managers ($1)'],[/^(\d+) menunggu$/,'$1 pending'],[/^Halo, (.+)$/,'Hello, $1'],[/^Menunggu persetujuan \((\d+)\)$/,'Awaiting approval ($1)'],[/^Riwayat \((\d+)\)$/,'History ($1)'],[/^(\d+) perubahan menunggu persetujuan$/,'$1 changes awaiting approval'],[/^▸ (\d+) anak$/,'▸ $1 children'],[/^Anak ke-(\d+) dari (\d+)/,'Child $1 of $2'],[/^(\d+) hasil, 40 teratas ditampilkan\. Persempit pencarian\.$/,'$1 results, showing top 40. Narrow your search.'],[/^Jalur utama · (\d+) langkah$/,'Main path · $1 steps'],[/^Jalur lain \((\d+\+?)\)$/,'Other paths ($1)'],[/^Jalur (\d+) dari (\d+)$/,'Path $1 of $2'],[/^(\d+) langkah$/,'$1 steps'],[/^(.+) · sekarang$/,'$1 · current'],[/^(.+) · mantan$/,'$1 · former'],[/^(.+) · status belum diketahui$/,'$1 · status unknown'],[/^(.+) · jenis kelamin kosong$/,'$1 · gender not set'],[/^(.+) · pasangan lain$/,'$1 · other partner'],[/^(.+) · bukan pasangan tercatat$/,'$1 · not a recorded partner']],id:[]}};
 const orig=new WeakMap();
 const trs=(b,l)=>{const t=b.trim();if(!t)return b;let r=D[l][t];if(r==null)for(const[a,c]of D.rx[l]||[])if(a.test(t)){r=t.replace(a,c);break;}return r==null?b:b.replace(t,r);};
 function xl(root){const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){const b=orig.has(n)?orig.get(n):n.nodeValue;const r=trs(b,S.lang);if(r!==b){orig.set(n,b);n.nodeValue=r;}else if(orig.has(n)&&n.nodeValue!==b)n.nodeValue=b;}
@@ -1092,6 +1163,8 @@ try{const a=+localStorage.getItem('ft.ts');if(a>=90&&a<=190&&a%5===0){S.ts=a/100
 const l=localStorage.getItem('ft.lang');S.lang=l==='id'||l==='en'?l:(navigator.language||'id').toLowerCase().startsWith('id')?'id':'en';}catch(x){S.lang='id';}
 document.documentElement.lang=S.lang;
 
+document.documentElement.dataset.tap=tapOn()?'1':'0';
+const ofl=()=>{$('#ob').hidden=navigator.onLine;};addEventListener('online',ofl);addEventListener('offline',ofl);ofl();
 hdr();if(window.ResizeObserver)new ResizeObserver(rf).observe(vp);
 boot();
 document.addEventListener('input',e=>{if(e.target.id==='tsr')$('#tsv').textContent=e.target.value+'%';});document.addEventListener('change',e=>{if(e.target.id==='tsr')setTs(+e.target.value);});

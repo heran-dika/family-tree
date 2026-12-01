@@ -81,7 +81,7 @@ test('buat pohon lewat API: 201, lalu muncul di daftar; kedua kali 409 tree_limi
   assert.equal(r.status, 201);
   assert.deepEqual([r.ok, r.tree.name], [true, 'Keluarga Ahmad']);
   const l = await J(await call(e, '/api/trees'));
-  assert.deepEqual(l.trees, [{ id: r.tree.id, name: 'Keluarga Ahmad', role: 'owner' }]);
+  assert.deepEqual(l.trees, [{ id: r.tree.id, name: 'Keluarga Ahmad', role: 'owner', tasks: 0 }]);
   assert.deepEqual(await J(await call(e, '/api/trees', { method: 'POST', body: { name: 'Lagi', selfName: 'X' } })), { status: 409, ok: false, code: 'tree_limit' });
   assert.deepEqual(await J(await call(e, '/api/trees', { who: 'u2', method: 'POST', body: { name: '', selfName: 'X' } })), { status: 400, ok: false, code: 'name_required' });
   assert.deepEqual(await J(await call(e, '/api/trees', { who: 'u2' })), { status: 200, trees: [], pending: [], rejected: [] });
@@ -133,7 +133,7 @@ test('perubahan: kode galat dipetakan ke status (siklus 409, orang tidak ada 404
   assert.deepEqual([cyc.status, cyc.code], [409, 'would_create_cycle']);
   const dup = await J(await change(e, tid, { kind: 'parent_child', after: { action: 'create', parent_id: a.personId, child_id: k.personId, relation_type: 'adoptive', parent_role: 'father' } }));
   assert.deepEqual([dup.status, dup.code], [409, 'duplicate_edge']);
-  const nf = await J(await change(e, tid, { kind: 'person_edit', targetPersonId: 'hantu', after: { nickname: 'x' } }));
+  const nf = await J(await change(e, tid, { kind: 'person_edit', targetPersonId: 'hantu', after: { source_note: 'x' } }));
   assert.deepEqual([nf.status, nf.code], [404, 'target_not_found']);
   const noRole = await J(await change(e, tid, { kind: 'parent_child', after: { action: 'create', parent_id: a.personId, child_id: k.personId, relation_type: 'biological' } }));
   assert.deepEqual([noRole.status, noRole.code], [400, 'invalid_parent_role']);
@@ -149,7 +149,10 @@ test('perubahan: Contributor dan Viewer tidak bisa langsung; relasi setelah ada 
   const a = await mkTree(e);
   const tid = a.tree.id;
   e.sqlite.exec(`INSERT INTO memberships(tree_id,account_id,role,status) VALUES ('${tid}','c1','contributor','active')`);
-  assert.deepEqual(await J(await change(e, tid, { kind: 'person_create', after: { display_name: 'X' } }, 'c1')), { status: 409, ok: false, code: 'needs_proposal' });
+  // Contributor: tidak langsung tersimpan, tetapi diajukan sebagai usulan
+  const pend = await J(await change(e, tid, { kind: 'person_create', after: { display_name: 'X' } }, 'c1'));
+  assert.deepEqual([pend.ok, pend.dependsOn, Boolean(pend.proposalId)], [true, [], true]);
+  assert.equal(e.count("SELECT COUNT(*) n FROM proposals WHERE status = 'pending'"), 1);
   e.sqlite.exec(`UPDATE memberships SET role = 'viewer' WHERE account_id = 'c1'`);
   assert.equal((await J(await change(e, tid, { kind: 'person_create', after: { display_name: 'X' } }, 'c1'))).status, 403);
   assert.equal((await J(await change(e, tid, { kind: 'person_create', after: { display_name: 'X' } }, 'u2'))).status, 403);
@@ -157,7 +160,9 @@ test('perubahan: Contributor dan Viewer tidak bisa langsung; relasi setelah ada 
   const rel = { kind: 'parent_child', after: { action: 'create', parent_id: a.personId, relation_type: 'biological', parent_role: 'father', new_person: { display_name: 'Anak' } } };
   assert.equal((await J(await change(e, tid, rel))).ok, true); // Mode Penyusunan Awal
   e.sqlite.exec(`INSERT INTO memberships(tree_id,account_id,role,status) VALUES ('${tid}','adm','admin','active')`);
-  assert.equal((await J(await change(e, tid, rel))).code, 'needs_proposal'); // sudah ada Admin kedua
+  const second = await J(await change(e, tid, rel)); // sudah ada Admin kedua: relasi Owner pun diajukan
+  assert.deepEqual([second.ok, Boolean(second.proposalId)], [true, true]);
+  assert.equal(e.count('SELECT COUNT(*) n FROM parent_child_edges'), 1);
   assert.equal((await J(await change(e, tid, { kind: 'person_create', after: { display_name: 'Langsung' } }))).ok, true); // orang tetap langsung
 });
 

@@ -92,7 +92,7 @@ export async function readTree(db, { treeId, accountId, now = new Date() }) {
   const people = rows.map((r) => {
     const p = redactPerson(r, viewer, now);
     return {
-      id: p.id, name: p.name, nickname: p.nickname, gender: p.gender, confirmation: p.confirmation,
+      id: p.id, name: p.name, gender: p.gender, confirmation: p.confirmation,
       isPlaceholder: p.isPlaceholder, placeholderOf: r.placeholder_of ?? null, birth: p.birth, death: p.death,
     };
   });

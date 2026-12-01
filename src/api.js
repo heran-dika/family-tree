@@ -1,9 +1,12 @@
 // Endpoint pohon dan jalur bergabung. Semua butuh sesi. Metode yang mengubah data wajib: Origin sama dengan situs (CSRF; cookie
 // SameSite=Lax saja tidak cukup untuk ini). Respons selalu no-store.
-//   GET  /api/trees                                  daftar pohon akun ini
+//   GET  /api/trees                                  daftar pohon akun ini, tiap pohon membawa tasks (angka tugas, tasks.js)
 //   POST /api/trees                                  { name, selfName, selfGender? } buat pohon + profil pertama
 //   GET  /api/trees/:id                              isi pohon (lewat filter privasi)
-//   POST /api/trees/:id/changes                      { kind, targetPersonId?, after } terapkan langsung (Admin/Owner; relasi hanya di Mode Penyusunan Awal)
+//   POST /api/trees/:id/changes                      { kind, targetPersonId?, after } Admin/Owner: langsung 200 (relasi hanya di Mode Penyusunan Awal). Contributor, atau relasi setelah ada Admin kedua: diajukan, 202 { status:'pending', proposalId, newPersonId, dependsOn }
+//   GET  /api/trees/:id/proposals                    usulan (Contributor: miliknya; Owner/Admin: semua), tanggal lewat filter privasi
+//   POST /api/trees/:id/proposals/:pid               { action: approve|approve_chain|reject|cancel, reason? } (reject: alasan wajib; cancel: hanya pengaju, turunannya ikut)
+//   GET  /api/trees/:id/audit?actor=&action=&from=&to=&approval=&cursor=&limit=   audit log (Owner/Admin), terbaru dulu, berkursor
 //   GET  /api/trees/:id/duplicates?name=&birth_year=
 //   GET  /api/trees/:id/export                       berkas JSON (Owner/Admin), tercatat di audit
 //   GET  /api/trees/:id/access-code                  { active, createdAt } (Owner)
@@ -16,11 +19,10 @@
 //   GET  /api/trees/:id/members                      anggota aktif (Owner/Admin)
 //   POST /api/trees/:id/members/:accountId          { action: role|remove, role? } (Owner/Admin)
 //   GET  /api/join/mine                              permintaan menunggu milik akun ini
-// Usulan (Contributor, atau relasi saat sudah ada Admin kedua) BELUM tersambung: perubahan seperti itu dijawab 409 needs_proposal.
-// PENGECUALIAN SEMENTARA: Contributor boleh tulis langsung untuk tambah/ubah (person_create, person_edit, partnership, parent_child), bukan hapus/arsip. Lihat CONTRIB_DIRECT di apply.js.
 
 import { getSession } from './auth.js';
 import { applyDirect } from './apply.js';
+import { decideChange, listProposals, submitChange } from './approvals.js';
 import { accessCodeStatus, createAccessCode, decideJoinRequest, listJoinRequests, lookupAccessCode, myJoinRequests, myRejectedRequests, requestJoin, revokeAccessCode } from './access.js';
 import { forTree } from './db.js';
 import { createGuest, guestLogin, reissueGuest } from './guest.js';
@@ -28,6 +30,8 @@ import { listMembers, removeMember, setMemberRole } from './members.js';
 import { findDuplicates } from './duplicates.js';
 import { exportTree } from './export.js';
 import { createTree, listTrees, readTree } from './trees.js';
+import { taskCounts } from './tasks.js';
+import { listAudit } from './auditlog.js';
 
 export const MAX_BODY = 64 * 1024;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -41,10 +45,10 @@ const json = (body, status = 200, extra = {}) =>
 const NOT_FOUND = ['invalid_link', 'not_found', 'target_not_found', 'person_not_found', 'partnership_not_found', 'edge_not_found', 'invalid_code'];
 const CONFLICT = [
   'tree_limit', 'needs_proposal', 'duplicate_partnership', 'duplicate_edge', 'would_create_cycle', 'blocked_bootstrap',
-  'too_many_guests', 'has_children', 'person_is_account', 'cannot_archive', 'already_member', 'already_pending', 'too_many_pending', 'request_limit', 'join_failed', 'not_pending',
+  'too_many_guests', 'has_children', 'person_is_account', 'cannot_archive', 'already_member', 'already_pending', 'too_many_pending', 'request_limit', 'join_failed', 'not_pending', 'blocked_by_parent', 'parent_not_pending', 'expired',
 ];
 export const statusOf = (code) =>
-  code === 'forbidden' ? 403 : NOT_FOUND.includes(code) ? 404 : CONFLICT.includes(code) ? 409 : 400;
+  code === 'forbidden' || code === 'self_approval' ? 403 : NOT_FOUND.includes(code) ? 404 : CONFLICT.includes(code) ? 409 : 400;
 const fail = (r) => json({ ok: false, code: r.code }, statusOf(r.code));
 
 async function body(request) {
@@ -67,7 +71,10 @@ const ROUTES = [
   [/^trees$/, ['GET', 'POST'], 'trees'],
   [/^trees\/([^/]+)$/, ['GET'], 'tree'],
   [/^trees\/([^/]+)\/changes$/, ['POST'], 'changes'],
+  [/^trees\/([^/]+)\/proposals$/, ['GET'], 'proposals'],
+  [/^trees\/([^/]+)\/proposals\/([^/]+)$/, ['POST'], 'proposal'],
   [/^trees\/([^/]+)\/duplicates$/, ['GET'], 'duplicates'],
+  [/^trees\/([^/]+)\/audit$/, ['GET'], 'audit'],
   [/^trees\/([^/]+)\/export$/, ['GET'], 'export'],
   [/^trees\/([^/]+)\/access-code$/, ['GET', 'POST'], 'code'],
   [/^trees\/([^/]+)\/access-code\/revoke$/, ['POST'], 'revoke'],
@@ -110,7 +117,10 @@ export async function handleApi(request, env, { now = new Date() } = {}) {
   const needBody = async () => body(request);
 
   if (hit.name === 'trees') {
-    if (method === 'GET') return json({ trees: await listTrees(db, me.id), pending: await myJoinRequests(db, me.id), rejected: await myRejectedRequests(db, me.id, now) });
+    if (method === 'GET') {
+      const tc = await taskCounts(db, me.id, now);
+      return json({ trees: (await listTrees(db, me.id)).map((t) => ({ ...t, tasks: tc.get(t.id) ?? 0 })), pending: await myJoinRequests(db, me.id), rejected: await myRejectedRequests(db, me.id, now) });
+    }
     const b = await needBody();
     if (b.bad) return json({ ok: false, code: b.bad }, b.status);
     const r = await createTree(db, { accountId: me.id, name: b.v.name, selfName: b.v.selfName, selfGender: b.v.selfGender ?? null });
@@ -140,7 +150,24 @@ export async function handleApi(request, env, { now = new Date() } = {}) {
       if (b.bad) return json({ ok: false, code: b.bad }, b.status);
       const { kind, targetPersonId = null, after } = b.v;
       if (typeof kind !== 'string' || (targetPersonId !== null && typeof targetPersonId !== 'string')) return json({ ok: false, code: 'invalid_payload' }, 400);
-      return reply(await applyDirect(db, { treeId: id, actorId: me.id, kind, targetPersonId, after, now }), (x) => x);
+      const r = await applyDirect(db, { treeId: id, actorId: me.id, kind, targetPersonId, after, now });
+      // butuh persetujuan (Contributor, atau relasi setelah ada Admin kedua): ajukan sebagai usulan
+      if (!r.ok && r.code === 'needs_proposal') return reply(await submitChange(db, { treeId: id, actorId: me.id, kind, targetPersonId, after, sourceNote: typeof b.v.sourceNote === 'string' ? b.v.sourceNote : null, now }), (x) => x, 202);
+      return reply(r, (x) => x);
+    }
+    case 'proposals': return reply(await listProposals(db, { treeId: id, actorId: me.id, now }), (x) => ({ ok: true, proposals: x.proposals }));
+    case 'proposal': {
+      if (!ID.test(rid)) return json({ ok: false, code: 'not_found' }, 404);
+      const b = await needBody();
+      if (b.bad) return json({ ok: false, code: b.bad }, b.status);
+      const r = await decideChange(db, { treeId: id, proposalId: rid, actorId: me.id, action: b.v.action, reason: b.v.reason ?? null, now });
+      if (!r.ok && r.failedAt) return json({ ok: false, code: r.code, approved: r.approved, failedAt: r.failedAt }, statusOf(r.code));
+      return reply(r, (x) => x);
+    }
+    case 'audit': {
+      const q = url.searchParams;
+      const lim = q.get('limit');
+      return reply(await listAudit(db, { treeId: id, actorId: me.id, actor: q.get('actor') ?? undefined, action: q.get('action') ?? undefined, from: q.get('from') ?? undefined, to: q.get('to') ?? undefined, approval: q.get('approval') ?? undefined, cursor: q.get('cursor') ?? undefined, limit: lim === null ? undefined : Number(lim) }), (x) => ({ ok: true, items: x.items, next: x.next }));
     }
     case 'duplicates': {
       const by = url.searchParams.get('birth_year');

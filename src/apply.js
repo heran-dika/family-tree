@@ -106,9 +106,23 @@ export function softWarnings(p, now = new Date()) {
   return w;
 }
 
+// Validasi bentuk isi usulan (tanpa database) untuk jalur "ajukan": pengaju langsung dapat galat yang jelas.
+// Pemeriksaan terhadap data pohon (orang ada, duplikat, siklus) tetap dilakukan saat usulan disetujui.
+export function validateAfter(kind, after) {
+  if (!APPLY_KINDS.includes(kind)) return fail('kind_not_supported');
+  if (kind === 'person_create' || kind === 'person_edit') return cleanFields(after, { create: kind === 'person_create' });
+  if (kind === 'partnership') return cleanPartnership(after);
+  if (kind === 'parent_child') return cleanEdge(after);
+  if (after === null || typeof after !== 'object' || Array.isArray(after)) return fail('invalid_payload');
+  if (Object.keys(after).some((k) => k !== 'reason')) return fail('unknown_field');
+  const rs = after.reason ?? null;
+  if (rs !== null && (typeof rs !== 'string' || chars(rs.trim()) > 300)) return fail('invalid_reason');
+  return { ok: true };
+}
+
 const P_STATUS = ['married', 'divorced', 'separated', 'partner_deceased', 'unknown'];
 const P_KEYS = {
-  create: ['action', 'person_a', 'person_b', 'status', 'start_year', 'end_year'],
+  create: ['action', 'person_a', 'person_b', 'new_person', 'status', 'start_year', 'end_year'],
   update: ['action', 'partnership_id', 'status', 'start_year', 'end_year'],
   delete: ['action', 'partnership_id'],
 };
@@ -134,15 +148,30 @@ export function cleanPartnership(after) {
     v.status = after.status;
   }
   if (action === 'create') {
-    for (const k of ['person_a', 'person_b']) {
+    // Pasangan baru: salah satu dari person_a/person_b + new_person (orang baru mengisi slot yang kosong), atau keduanya sudah ada.
+    let person = null;
+    if (after.new_person !== undefined) {
+      const given = ['person_a', 'person_b'].filter((k) => after[k] !== undefined);
+      if (given.length !== 1) return fail('invalid_endpoints');
+      const k = given[0];
       if (typeof after[k] !== 'string' || !after[k]) return fail(`invalid_${k}`);
       v[k] = after[k];
+      const np = after.new_person;
+      if (np === null || typeof np !== 'object' || Array.isArray(np)) return fail('invalid_payload');
+      const c = cleanFields(np, { create: true });
+      if (!c.ok) return c;
+      person = { v: c.values, slot: k === 'person_a' ? 'person_b' : 'person_a' };
+    } else {
+      for (const k of ['person_a', 'person_b']) {
+        if (typeof after[k] !== 'string' || !after[k]) return fail(`invalid_${k}`);
+        v[k] = after[k];
+      }
+      if (v.person_a === v.person_b) return fail('same_person');
     }
-    if (v.person_a === v.person_b) return fail('same_person');
     if (!('status' in v)) return fail('invalid_status');
     v.start_year ??= null;
     v.end_year ??= null;
-    return { ok: true, action, values: v };
+    return { ok: true, action, values: v, ...(person ? { person } : {}) };
   }
   if (typeof after.partnership_id !== 'string' || !after.partnership_id) return fail('invalid_partnership_id');
   if (action === 'delete') return { ok: true, action, values: { partnership_id: after.partnership_id } };
@@ -282,7 +311,7 @@ async function loadTarget(t, personId) {
 const CYCLE_PRE =
   'WITH RECURSIVE d(id) AS (SELECT ?3 UNION SELECT e.child_id FROM parent_child_edges e JOIN d ON e.parent_id = d.id WHERE e.tree_id = ?1) SELECT 1 AS x FROM d WHERE id = ?2';
 
-async function prepareEdge(t, { after, role, now }) {
+async function prepareEdge(t, { after, role, now, newPersonId = null }) {
   const c = cleanEdge(after);
   if (!c.ok) return c;
   const loadPeople = (ids) =>
@@ -298,7 +327,7 @@ async function prepareEdge(t, { after, role, now }) {
     if (c.person) {
       const nv = c.person.v;
       person = {
-        id: newId(),
+        id: newPersonId ?? newId(),
         v: nv,
         extra: c.person.placeholder ? { is_placeholder: 1, placeholder_of: c.childId } : {},
       };
@@ -340,7 +369,7 @@ async function prepareEdge(t, { after, role, now }) {
   };
 }
 
-async function prepare(t, { kind, after, targetPersonId, role, now }) {
+async function prepare(t, { kind, after, targetPersonId, role, now, newPersonId = null }) {
   if (kind === 'archive') {
     // "Hapus orang" = arsip (hapus lunak, tercatat di audit). Profil yang tertaut ke akun atau punya anak tidak bisa.
     if (after === null || typeof after !== 'object' || Array.isArray(after)) return fail('invalid_payload');
@@ -353,10 +382,19 @@ async function prepare(t, { kind, after, targetPersonId, role, now }) {
     if (tg.row.is_placeholder !== 1 && (await t.first(CHILD_SQL, [targetPersonId]))) return fail('has_children');
     return { ok: true, kind, action: 'archive', v: {}, row: tg.row, id: targetPersonId, reason: rs === null ? null : rs.trim() || null, warnings: [] };
   }
-  if (kind === 'parent_child') return prepareEdge(t, { after, role, now });
+  if (kind === 'parent_child') return prepareEdge(t, { after, role, now, newPersonId });
   if (kind === 'partnership') {
     const c = cleanPartnership(after);
     if (!c.ok) return c;
+    if (c.action === 'create' && c.person) {
+      const known = c.values.person_a ?? c.values.person_b;
+      const ex = await t.all('SELECT id, archived_at FROM people WHERE tree_id = ?1 AND id = ?2', [known]);
+      if (ex.length !== 1) return fail('person_not_found');
+      if (ex[0].archived_at != null) return fail('person_archived');
+      const pid = newPersonId ?? newId();
+      const v = { ...c.values, [c.person.slot]: pid };
+      return { ok: true, kind, action: 'create', v, row: null, id: newId(), newPerson: { id: pid, v: c.person.v }, warnings: partnershipWarnings(v) };
+    }
     if (c.action === 'create') {
       const { person_a: a, person_b: b } = c.values;
       const ppl = await t.all('SELECT id, archived_at FROM people WHERE tree_id = ?1 AND id IN (?2, ?3)', [a, b]);
@@ -373,7 +411,7 @@ async function prepare(t, { kind, after, targetPersonId, role, now }) {
   const c = cleanFields(after, { create: kind === 'person_create' });
   if (!c.ok) return c;
   let row = null;
-  let id = newId();
+  let id = kind === 'person_create' ? newPersonId ?? newId() : newId();
   if (kind === 'person_edit') {
     const tg = await loadTarget(t, targetPersonId);
     if (!tg.ok) return tg;
@@ -393,18 +431,22 @@ const CYCLE_SQL =
   'WITH RECURSIVE d(id) AS (SELECT ?4 UNION SELECT e.child_id FROM parent_child_edges e JOIN d ON e.parent_id = d.id WHERE e.tree_id = ?1) SELECT 1 FROM d WHERE id = ?3';
 
 // Menyusun pernyataan penerapan dari hasil prepare().
-function plan(t, p, { proposalId, actor, createdBy }) {
+function plan(t, p, { proposalId, actor, createdBy, directNote = null }) {
   const { v, row, id } = p;
   const ks = Object.keys(v);
-  const note = proposalId ? `proposal:${proposalId}` : null;
+  const note = proposalId ? `proposal:${proposalId}` : directNote;
   const before = row ? Object.fromEntries(ks.map((k) => [k, row[k] ?? null])) : null;
   if (p.kind === 'partnership') {
     if (p.action === 'create') {
       const G = guard(8, proposalId);
+      const np = p.newPerson;
+      const pre = np ? personInsert(t, { id: np.id, fields: np.v, proposalId, actor, createdBy, note }) : [];
+      const hasNew = np ? ` AND EXISTS (SELECT 1 FROM people WHERE tree_id = ?1 AND id = ?${8 + G.p.length})` : '';
       return [
+        ...pre,
         t.stmt(
-          `INSERT INTO partnerships (id, tree_id, person_a, person_b, status, start_year, end_year) SELECT ?2, ?1, ?3, ?4, ?5, ?6, ?7 WHERE ${G.sql}`,
-          [id, v.person_a, v.person_b, v.status, v.start_year, v.end_year, ...G.p]
+          `INSERT INTO partnerships (id, tree_id, person_a, person_b, status, start_year, end_year) SELECT ?2, ?1, ?3, ?4, ?5, ?6, ?7 WHERE ${G.sql}${hasNew}`,
+          [id, v.person_a, v.person_b, v.status, v.start_year, v.end_year, ...G.p, ...(np ? [np.id] : [])]
         ),
         auditStmt(t, { type: 'partnership', actor, action: 'partnership.create', target: id, before: null, after: v, note }, proposalId),
       ];
@@ -542,7 +584,7 @@ const idOut = (p) =>
   p.kind === 'archive'
     ? { personId: p.id, archived: true }
     : p.kind === 'partnership'
-    ? { partnershipId: p.id }
+    ? { partnershipId: p.id, ...(p.newPerson ? { personId: p.newPerson.id } : {}) }
     : p.kind === 'parent_child'
       ? { edgeId: p.id, ...(p.newPerson ? { personId: p.newPerson.id } : {}) }
       : { personId: p.id, ...(p.fills ? { identityFilled: true } : {}) };
@@ -554,20 +596,25 @@ export async function approveAndApply(db, { treeId, proposalId, deciderId, now =
   const t = forTree(db, treeId);
   await expireDue(db, treeId, now);
   const q = await t.first(
-    'SELECT kind, target_person_id, after_json, status, proposer_id FROM proposals WHERE tree_id = ?1 AND id = ?2',
+    'SELECT kind, target_person_id, after_json, status, proposer_id, new_person_id FROM proposals WHERE tree_id = ?1 AND id = ?2',
     [proposalId]
   );
   if (!q) return fail('not_found');
   const ck = checkDecision({ role: m.role, deciderId, proposerId: q.proposer_id, status: q.status, action: 'approve' });
   if (!ck.ok) return ck;
   if (!APPLY_KINDS.includes(q.kind)) return fail('kind_not_supported');
+  // Usulan berantai: induknya (usulan yang membuat kartu yang dirujuk) harus sudah disetujui lebih dulu.
+  // Induk yang ditolak atau dibatalkan sudah menutup usulan ini lewat cascade; pemeriksaan ini hanya pagar tambahan.
+  if (await t.first("SELECT 1 AS x FROM proposal_deps d JOIN proposals p ON p.id = d.depends_on_id WHERE d.tree_id = ?1 AND d.proposal_id = ?2 AND p.status <> 'approved'", [proposalId])) {
+    return fail('blocked_by_parent');
+  }
   let after;
   try {
     after = JSON.parse(q.after_json);
   } catch {
     return fail('invalid_payload');
   }
-  const p = await prepare(t, { kind: q.kind, after, targetPersonId: q.target_person_id, role: m.role, now });
+  const p = await prepare(t, { kind: q.kind, after, targetPersonId: q.target_person_id, role: m.role, now, newPersonId: q.new_person_id });
   if (!p.ok) return p;
   const stmts = plan(t, p, { proposalId, actor: deciderId, createdBy: q.proposer_id });
   const closeAt = stmts.length;
@@ -578,25 +625,19 @@ export async function approveAndApply(db, { treeId, proposalId, deciderId, now =
   return { ok: true, status: 'approved', ...idOut(p), warnings: p.warnings };
 }
 
-// SEMENTARA (pilot tertutup): alur usulan dan UI "Jadikan Admin" belum ada, jadi Contributor boleh menulis langsung
-// untuk tambah dan ubah. Hapus (action 'delete') dan arsip tetap tidak boleh. Tercatat di audit lewat actor_id.
-// Melanggar PRD Bagian 8 (relasi orang tua-anak wajib disetujui Owner/Admin lain): HAPUS blok ini sebelum rilis umum.
-const CONTRIB_DIRECT = ['person_create', 'person_edit', 'partnership', 'parent_child'];
-
-// Jalur langsung (Admin/Owner) tanpa usulan. Contributor: lihat CONTRIB_DIRECT di atas, selebihnya diarahkan ke usulan. Viewer ditolak.
+// Jalur langsung (Admin/Owner) tanpa usulan. Contributor diarahkan ke usulan (needs_proposal), Viewer ditolak.
 export async function applyDirect(db, { treeId, actorId, kind, targetPersonId = null, after, now = new Date() }) {
   const m = await getMembership(db, treeId, actorId);
   if (!m) return fail('forbidden');
   const bootstrap = isBootstrap(await countManagers(db, treeId).then((c) => ({ owners: c.owner, admins: c.admin })));
-  let r = route({ role: m.role, kind, bootstrap });
+  const r = route({ role: m.role, kind, bootstrap });
   if (r === 'forbidden') return fail('forbidden');
   if (!APPLY_KINDS.includes(kind)) return fail('kind_not_supported');
-  if (r !== 'direct' && m.role === 'contributor' && CONTRIB_DIRECT.includes(kind) && after?.action !== 'delete') r = 'direct';
   if (r !== 'direct') return fail('needs_proposal');
   const t = forTree(db, treeId);
   const p = await prepare(t, { kind, after, targetPersonId, role: m.role, now });
   if (!p.ok) return p;
-  const b = await runBatch(db, kind, plan(t, p, { proposalId: null, actor: actorId, createdBy: actorId }));
+  const b = await runBatch(db, kind, plan(t, p, { proposalId: null, actor: actorId, createdBy: actorId, directNote: bootstrap && kind === 'parent_child' ? 'bootstrap' : null }));
   if (!b.ok) return b;
   return { ok: true, ...idOut(p), warnings: p.warnings, at: sqlTime(now) };
 }

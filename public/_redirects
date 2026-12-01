@@ -1,0 +1,4 @@
+# UI sekarang di /. Alamat lama /app dialihkan permanen; fragmen (#join=..., #login=...) dibawa peramban ke tujuan.
+/app / 301
+/app/ / 301
+/app.html / 301

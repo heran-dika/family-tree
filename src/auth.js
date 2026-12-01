@@ -17,7 +17,7 @@ export const SESSION_COOKIE = '__Host-ft_session';
 export const OAUTH_COOKIE = '__Host-ft_oauth';
 export const SESSION_DAYS = 30; // [Menebak]
 export const OAUTH_TTL = 600;
-export const APP_PATH = '/app'; // tujuan setelah login = public/app.html (Workers Assets melayani file .html tanpa ekstensi; /app.html dialihkan 307 ke /app)
+export const APP_PATH = '/'; // tujuan setelah login (sukses) dan tujuan galat (/?auth_error=...). UI di public/index.html; /app lama dialihkan 301 ke / lewat public/_redirects
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];

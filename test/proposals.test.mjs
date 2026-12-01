@@ -44,6 +44,7 @@ function env() {
   sqlite.exec('PRAGMA foreign_keys=ON');
   sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0002_people_gender.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0013_proposal_deps.sql', import.meta.url), 'utf8'));
   sqlite.exec(`
     INSERT INTO accounts(id,email) VALUES ('owner','o@x'),('admin','a@x'),('contrib','c@x'),('viewer','v@x'),('out','z@x'),('removed','r@x');
     INSERT INTO family_trees(id,name,created_by) VALUES ('t1','Satu','owner'),('t2','Dua','owner');
