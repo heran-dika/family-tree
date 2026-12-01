@@ -81,7 +81,7 @@ test('buat pohon lewat API: 201, lalu muncul di daftar; kedua kali 409 tree_limi
   assert.equal(r.status, 201);
   assert.deepEqual([r.ok, r.tree.name], [true, 'Keluarga Ahmad']);
   const l = await J(await call(e, '/api/trees'));
-  assert.deepEqual(l.trees, [{ id: r.tree.id, name: 'Keluarga Ahmad', role: 'owner', tasks: 0 }]);
+  assert.deepEqual(l.trees, [{ id: r.tree.id, name: 'Keluarga Ahmad', role: 'owner', memberCount: 1 }]);
   assert.deepEqual(await J(await call(e, '/api/trees', { method: 'POST', body: { name: 'Lagi', selfName: 'X' } })), { status: 409, ok: false, code: 'tree_limit' });
   assert.deepEqual(await J(await call(e, '/api/trees', { who: 'u2', method: 'POST', body: { name: '', selfName: 'X' } })), { status: 400, ok: false, code: 'name_required' });
   assert.deepEqual(await J(await call(e, '/api/trees', { who: 'u2' })), { status: 200, trees: [], pending: [], rejected: [] });

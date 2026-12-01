@@ -3,6 +3,7 @@
 // berlaku 7 hari, hanya hash yang disimpan. Penukaran membuat sesi panjang (cookie di perangkat itu). HP hilang/ganti:
 // Owner "buat ulang link" (token lama mati, semua sesi akun itu dihapus). Peran hanya Viewer atau Contributor; tidak bisa buat pohon.
 import { forTree, getMembership } from './db.js';
+import { can } from './permissions.js';
 import { newToken, sha256Hex } from './invitations.js';
 import { newId, sqlTime } from './audit.js';
 import { SESSION_COOKIE } from './auth.js';
@@ -15,9 +16,10 @@ const DAY = 86400000;
 const fail = (code) => ({ ok: false, code });
 const chars = (s) => [...s].length;
 
+// Owner dan Admin boleh menerbitkan dan membuat ulang link (PRD A6, keputusan 27 November). Peran tamu tetap hanya Viewer/Contributor.
 async function owner(db, treeId, actorId) {
   const m = await getMembership(db, treeId, actorId);
-  return m?.role === 'owner';
+  return Boolean(m && can(m.role, 'member.invite'));
 }
 const tokenStmts = (t, { accountId, actorId, token, now, hash }) => [
   t.stmt('UPDATE guest_tokens SET revoked_at = ?3 WHERE tree_id = ?1 AND account_id = ?2 AND used_at IS NULL AND revoked_at IS NULL', [accountId, sqlTime(now)]),

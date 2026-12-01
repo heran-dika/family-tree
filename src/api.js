@@ -1,12 +1,11 @@
 // Endpoint pohon dan jalur bergabung. Semua butuh sesi. Metode yang mengubah data wajib: Origin sama dengan situs (CSRF; cookie
 // SameSite=Lax saja tidak cukup untuk ini). Respons selalu no-store.
-//   GET  /api/trees                                  daftar pohon akun ini, tiap pohon membawa tasks (angka tugas, tasks.js)
+//   GET  /api/trees                                  daftar pohon akun ini
 //   POST /api/trees                                  { name, selfName, selfGender? } buat pohon + profil pertama
 //   GET  /api/trees/:id                              isi pohon (lewat filter privasi)
 //   POST /api/trees/:id/changes                      { kind, targetPersonId?, after } Admin/Owner: langsung 200 (relasi hanya di Mode Penyusunan Awal). Contributor, atau relasi setelah ada Admin kedua: diajukan, 202 { status:'pending', proposalId, newPersonId, dependsOn }
 //   GET  /api/trees/:id/proposals                    usulan (Contributor: miliknya; Owner/Admin: semua), tanggal lewat filter privasi
 //   POST /api/trees/:id/proposals/:pid               { action: approve|approve_chain|reject|cancel, reason? } (reject: alasan wajib; cancel: hanya pengaju, turunannya ikut)
-//   GET  /api/trees/:id/audit?actor=&action=&from=&to=&approval=&cursor=&limit=   audit log (Owner/Admin), terbaru dulu, berkursor
 //   GET  /api/trees/:id/duplicates?name=&birth_year=
 //   GET  /api/trees/:id/export                       berkas JSON (Owner/Admin), tercatat di audit
 //   GET  /api/trees/:id/access-code                  { active, createdAt } (Owner)
@@ -16,7 +15,7 @@
 //   POST /api/trees/:id/join-requests/:rid           { action: approve|reject, role?: viewer|contributor } (Owner/Admin)
 //   POST /api/join/lookup                            { code } nama pohon + nama pengelola
 //   POST /api/join                                   { code, message? } ajukan bergabung
-//   GET  /api/trees/:id/members                      anggota aktif (Owner/Admin)
+//   GET  /api/trees/:id/members                      Owner/Admin: semua anggota; peran lain: hanya Owner/Admin (nama, peran)
 //   POST /api/trees/:id/members/:accountId          { action: role|remove, role? } (Owner/Admin)
 //   GET  /api/join/mine                              permintaan menunggu milik akun ini
 
@@ -30,8 +29,6 @@ import { listMembers, removeMember, setMemberRole } from './members.js';
 import { findDuplicates } from './duplicates.js';
 import { exportTree } from './export.js';
 import { createTree, listTrees, readTree } from './trees.js';
-import { taskCounts } from './tasks.js';
-import { listAudit } from './auditlog.js';
 
 export const MAX_BODY = 64 * 1024;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -74,7 +71,6 @@ const ROUTES = [
   [/^trees\/([^/]+)\/proposals$/, ['GET'], 'proposals'],
   [/^trees\/([^/]+)\/proposals\/([^/]+)$/, ['POST'], 'proposal'],
   [/^trees\/([^/]+)\/duplicates$/, ['GET'], 'duplicates'],
-  [/^trees\/([^/]+)\/audit$/, ['GET'], 'audit'],
   [/^trees\/([^/]+)\/export$/, ['GET'], 'export'],
   [/^trees\/([^/]+)\/access-code$/, ['GET', 'POST'], 'code'],
   [/^trees\/([^/]+)\/access-code\/revoke$/, ['POST'], 'revoke'],
@@ -117,10 +113,7 @@ export async function handleApi(request, env, { now = new Date() } = {}) {
   const needBody = async () => body(request);
 
   if (hit.name === 'trees') {
-    if (method === 'GET') {
-      const tc = await taskCounts(db, me.id, now);
-      return json({ trees: (await listTrees(db, me.id)).map((t) => ({ ...t, tasks: tc.get(t.id) ?? 0 })), pending: await myJoinRequests(db, me.id), rejected: await myRejectedRequests(db, me.id, now) });
-    }
+    if (method === 'GET') return json({ trees: await listTrees(db, me.id), pending: await myJoinRequests(db, me.id), rejected: await myRejectedRequests(db, me.id, now) });
     const b = await needBody();
     if (b.bad) return json({ ok: false, code: b.bad }, b.status);
     const r = await createTree(db, { accountId: me.id, name: b.v.name, selfName: b.v.selfName, selfGender: b.v.selfGender ?? null });
@@ -164,11 +157,6 @@ export async function handleApi(request, env, { now = new Date() } = {}) {
       if (!r.ok && r.failedAt) return json({ ok: false, code: r.code, approved: r.approved, failedAt: r.failedAt }, statusOf(r.code));
       return reply(r, (x) => x);
     }
-    case 'audit': {
-      const q = url.searchParams;
-      const lim = q.get('limit');
-      return reply(await listAudit(db, { treeId: id, actorId: me.id, actor: q.get('actor') ?? undefined, action: q.get('action') ?? undefined, from: q.get('from') ?? undefined, to: q.get('to') ?? undefined, approval: q.get('approval') ?? undefined, cursor: q.get('cursor') ?? undefined, limit: lim === null ? undefined : Number(lim) }), (x) => ({ ok: true, items: x.items, next: x.next }));
-    }
     case 'duplicates': {
       const by = url.searchParams.get('birth_year');
       return reply(await findDuplicates(db, { treeId: id, actorId: me.id, name: url.searchParams.get('name') ?? '', birthYear: by ? Number(by) : null, now }), (x) => x);
@@ -203,7 +191,7 @@ export async function handleApi(request, env, { now = new Date() } = {}) {
     case 'guest':
       if (!ID.test(rid)) return json({ ok: false, code: 'not_found' }, 404);
       return reply(await reissueGuest(db, { treeId: id, actorId: me.id, accountId: rid, now }), (x) => ({ ok: true, token: x.token }));
-    case 'members': return reply(await listMembers(db, { treeId: id, actorId: me.id, now }), (x) => ({ ok: true, members: x.members }));
+    case 'members': return reply(await listMembers(db, { treeId: id, actorId: me.id, now }), (x) => ({ ok: true, manager: x.manager, members: x.members }));
     case 'member': {
       if (!ID.test(rid)) return json({ ok: false, code: 'not_found' }, 404);
       const b = await needBody();

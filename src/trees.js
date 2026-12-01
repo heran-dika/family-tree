@@ -58,14 +58,15 @@ export async function createTree(db, { accountId, name, selfName, selfGender = n
   return { ok: true, treeId, personId, name: tn };
 }
 
+// memberCount (anggota aktif) hanya untuk Owner/Admin; peran lain tidak menerimanya.
 export async function listTrees(db, accountId) {
   const { results } = await db
     .prepare(
-      "SELECT t.id, t.name, m.role FROM memberships m JOIN family_trees t ON t.id = m.tree_id WHERE m.account_id = ?1 AND m.status = 'active' ORDER BY t.created_at, t.id"
+      "SELECT t.id, t.name, m.role, (SELECT COUNT(*) FROM memberships x WHERE x.tree_id = t.id AND x.status = 'active') AS n FROM memberships m JOIN family_trees t ON t.id = m.tree_id WHERE m.account_id = ?1 AND m.status = 'active' ORDER BY t.created_at, t.id"
     )
     .bind(accountId ?? '')
     .all();
-  return results.map((r) => ({ id: r.id, name: r.name, role: r.role }));
+  return results.map((r) => ({ id: r.id, name: r.name, role: r.role, ...(r.role === 'owner' || r.role === 'admin' ? { memberCount: r.n } : {}) }));
 }
 
 // Konteks penonton untuk redactPerson. Wali belum didefinisikan sebagai data (V4): himpunan kosong.

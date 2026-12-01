@@ -11,5 +11,7 @@ test('alasan tolak + sesi', async () => {
   assert.match(e.sqlite.prepare("select after_json a from audit_events where action='member.join_reject'").get().a, /Belum kenal/);
   const l = await listMembers(e.db, { treeId:'t', actorId:'o', now });
   assert.deepEqual(l.members.map(m => [m.name, m.sessionExpiresAt]), [['Own', null], ['Ani', '2026-12-25T11:30:00Z']]);
-  assert.equal((await listMembers(e.db, { treeId:'t', actorId:'a', now })).code, 'forbidden');
+  const v = await listMembers(e.db, { treeId:'t', actorId:'a', now }); // Viewer: hanya pengelola, tanpa email/sesi/id akun
+  assert.deepEqual([v.manager, v.members], [false, [{ name: 'Own', role: 'owner', self: false }]]);
+  assert.equal((await listMembers(e.db, { treeId:'t', actorId:'zzz', now })).code, 'forbidden');
 });

@@ -15,13 +15,20 @@ async function gate(db, treeId, actorId) {
   return m && can(m.role, 'member.remove') ? m : null;
 }
 
+// Owner/Admin: daftar lengkap (email, sesi, id akun). Peran lain: hanya pengelola (Owner dan Admin) dengan nama dan peran,
+// tanpa email, sesi, atau id akun (PRD 4.3, V2). Penyaringan di SINI, bukan di UI.
 export async function listMembers(db, { treeId, actorId, now = new Date() }) {
-  if (!(await gate(db, treeId, actorId))) return fail('forbidden');
+  const me = await getMembership(db, treeId, actorId);
+  if (!me || !can(me.role, 'tree.read')) return fail('forbidden');
+  const manager = can(me.role, 'member.remove');
   const rows = await forTree(db, treeId).all(
     "SELECT m.account_id, m.role, m.created_at, a.display_name, a.email, a.login_link, (SELECT MAX(s.expires_at) FROM sessions s WHERE s.account_id = m.account_id AND s.expires_at > ?2) AS sess FROM memberships m JOIN accounts a ON a.id = m.account_id WHERE m.tree_id = ?1 AND m.status = 'active' ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'contributor' THEN 2 ELSE 3 END, a.display_name, m.account_id",
     [sqlTime(now)]
   );
-  return { ok: true, members: rows.map((r) => ({ accountId: r.account_id, name: r.display_name || 'Anggota', email: r.login_link ? null : r.email, guest: r.login_link === 1, sessionExpiresAt: r.sess ? `${r.sess.replace(' ', 'T')}Z` : null, role: r.role, since: r.created_at, self: r.account_id === actorId })) };
+  if (!manager) {
+    return { ok: true, manager: false, members: rows.filter((r) => r.role === 'owner' || r.role === 'admin').map((r) => ({ name: r.display_name || 'Anggota', role: r.role, self: r.account_id === actorId })) };
+  }
+  return { ok: true, manager: true, members: rows.map((r) => ({ accountId: r.account_id, name: r.display_name || 'Anggota', email: r.login_link ? null : r.email, guest: r.login_link === 1, sessionExpiresAt: r.sess ? `${r.sess.replace(' ', 'T')}Z` : null, role: r.role, since: r.created_at, self: r.account_id === actorId })) };
 }
 
 async function target(db, treeId, actorId, accountId, allowed) {
