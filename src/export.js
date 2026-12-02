@@ -39,7 +39,7 @@ export async function exportTree(db, { treeId, actorId, now = new Date() }) {
       return {
         id: p.id, name: p.name, gender: p.gender, confirmation: p.confirmation,
         sourceNote: p.sourceNote, isPlaceholder: p.isPlaceholder, placeholderOf: r.placeholder_of ?? null,
-        archived: p.archived, birth: p.birth, death: p.death,
+        archived: p.archived, deceased: p.deceased, birth: p.birth, death: p.death,
       };
     }),
     nameVariants: variants.map((v) => ({ person: v.person_id, variant: v.variant })),

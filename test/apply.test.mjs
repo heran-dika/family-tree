@@ -33,7 +33,7 @@ function fakeD1(sqlite) {
 function env() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
-  for (const f of ['0001_init', '0002_people_gender', '0003_people_visibility_by_self', '0004_partnership_unique_pair', '0005_edge_unique_pair', '0013_proposal_deps', '0014_seen_rev']) {
+  for (const f of ['0001_init', '0002_people_gender', '0003_people_visibility_by_self', '0004_partnership_unique_pair', '0005_edge_unique_pair', '0013_proposal_deps', '0014_people_is_deceased']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   }
   sqlite.exec(`

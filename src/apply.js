@@ -26,7 +26,9 @@ const CHILD_SQL = 'SELECT 1 FROM parent_child_edges e JOIN people c ON c.id = e.
 const FIELDS = [
   'display_name', 'gender', 'confirmation', 'source_note',
   'birth_date', 'birth_precision', 'death_date', 'death_precision',
+  'is_deceased',
 ];
+const BOOLS = ['is_deceased'];
 const TEXT_MAX = { display_name: 200, source_note: 500 };
 const ENUMS = {
   gender: ['male', 'female'],
@@ -68,6 +70,9 @@ export function cleanFields(after, { create = false } = {}) {
       if (x === null && NULLABLE.includes(k)) v[k] = null;
       else if (typeof x === 'string' && ENUMS[k].includes(x)) v[k] = x;
       else return fail(`invalid_${k}`);
+    } else if (BOOLS.includes(k)) {
+      if (typeof x !== 'boolean') return fail(`invalid_${k}`);
+      v[k] = x ? 1 : 0;
     } else {
       if (x !== null && typeof x !== 'string') return fail(`invalid_${k}`);
       v[k] = x;
@@ -86,6 +91,14 @@ export function cleanFields(after, { create = false } = {}) {
       return fail(`invalid_${d}`);
     }
   }
+  // Wafat: tanggal wafat berarti meninggal; "meninggal, tahun belum diketahui" = is_deceased 1 tanpa tanggal.
+  const hasDeath = 'death_date' in v && v.death_precision !== 'unknown';
+  if (hasDeath && v.is_deceased === 0) return fail('invalid_is_deceased');
+  if (hasDeath && !('is_deceased' in v)) v.is_deceased = 1;
+  if (v.is_deceased === 0 && !('death_date' in v)) {
+    v.death_date = null;
+    v.death_precision = 'unknown';
+  }
   if (create && !('display_name' in v)) return fail('name_required');
   if (!create && keys.length === 0) return fail('empty_change');
   return { ok: true, values: v };
@@ -102,7 +115,7 @@ export function softWarnings(p, now = new Date()) {
   if (by !== null && dy !== null && (dy < by || (dy === by && b.length === 10 && d.length === 10 && d < b))) {
     w.push('death_before_birth');
   }
-  if (by !== null && (dy ?? now.getUTCFullYear()) - by > 120) w.push('age_over_120');
+  if (by !== null && !(dy === null && p.is_deceased) && (dy ?? now.getUTCFullYear()) - by > 120) w.push('age_over_120');
   return w;
 }
 
@@ -308,6 +321,21 @@ async function loadTarget(t, personId) {
 }
 
 // Validasi dan pra-cek terhadap data saat ini. Dipakai bersama oleh jalur setujui dan jalur langsung.
+// Batas per anak: orang tua biologis maks 2, orang tua angkat maks 2. Tanpa aturan silang (keputusan 2026-12-02).
+// Catatan: dicek di prepare, tidak di dalam batch (tidak atomik terhadap penulis serentak).
+export const MAX_BIO_PARENTS = 2;
+export const MAX_ADOPTIVE_PARENTS = 2;
+async function typeLimit(t, childId, type, exceptEdgeId = '') {
+  if (type !== 'biological' && type !== 'adoptive') return null;
+  const row = await t.first(
+    'SELECT COUNT(*) AS n FROM parent_child_edges WHERE tree_id = ?1 AND child_id = ?2 AND relation_type = ?3 AND id <> ?4',
+    [childId, type, exceptEdgeId]
+  );
+  if (type === 'biological' && row.n >= MAX_BIO_PARENTS) return fail('too_many_biological_parents');
+  if (type === 'adoptive' && row.n >= MAX_ADOPTIVE_PARENTS) return fail('too_many_adoptive_parents');
+  return null;
+}
+
 const CYCLE_PRE =
   'WITH RECURSIVE d(id) AS (SELECT ?3 UNION SELECT e.child_id FROM parent_child_edges e JOIN d ON e.parent_id = d.id WHERE e.tree_id = ?1) SELECT 1 AS x FROM d WHERE id = ?2';
 
@@ -341,6 +369,10 @@ async function prepareEdge(t, { after, role, now, newPersonId = null }) {
       }
       if (await t.first(CYCLE_PRE, [c.parentId, c.childId])) return fail('would_create_cycle');
     }
+    if (c.childId) {
+      const lim = await typeLimit(t, c.childId, c.values.relation_type);
+      if (lim) return lim;
+    }
     const parentId = c.parentId ?? person.id;
     const childId = c.childId ?? person.id;
     const parentRow = byId[parentId] ?? synth;
@@ -360,6 +392,10 @@ async function prepareEdge(t, { after, role, now, newPersonId = null }) {
     if (!('custom_label' in v ? v.custom_label : row.custom_label)) return fail('custom_label_required');
   } else if (v.custom_label) return fail('custom_label_not_allowed');
   else if (row.custom_label !== null) v.custom_label = null;
+  if (v.relation_type && v.relation_type !== row.relation_type) {
+    const lim = await typeLimit(t, row.child_id, v.relation_type, c.edgeId);
+    if (lim) return lim;
+  }
   const rows = await loadPeople([row.parent_id, row.child_id]);
   const pr = rows.find((r) => r.id === row.parent_id);
   const cr = rows.find((r) => r.id === row.child_id);
@@ -572,7 +608,6 @@ async function runBatch(db, kind, stmts) {
     return { ok: true, res: await db.batch(stmts) };
   } catch (e) {
     const msg = String(e?.message);
-    if (/malformed JSON/i.test(msg)) return fail('proposal_changed'); // pagar rev di approveAndApply
     if (kind === 'partnership' && /UNIQUE/i.test(msg)) return fail('duplicate_partnership');
     if (kind === 'parent_child' && /UNIQUE/i.test(msg)) return fail('duplicate_edge');
     if (kind === 'parent_child' && /integer overflow/i.test(msg)) return fail('would_create_cycle');
@@ -591,21 +626,18 @@ const idOut = (p) =>
       : { personId: p.id, ...(p.fills ? { identityFilled: true } : {}) };
 
 // Setujui usulan DAN terapkan isinya dalam satu batch.
-// rev (opsional): nomor revisi usulan yang dilihat penyetuju. Beda dengan yang tersimpan = proposal_changed, dan pagar di batch
-// membatalkan SEMUANYA bila pengaju mengedit tepat di antara pemeriksaan dan penerapan.
-export async function approveAndApply(db, { treeId, proposalId, deciderId, rev = null, now = new Date() }) {
+export async function approveAndApply(db, { treeId, proposalId, deciderId, now = new Date() }) {
   const m = await getMembership(db, treeId, deciderId);
   if (!m) return fail('forbidden');
   const t = forTree(db, treeId);
   await expireDue(db, treeId, now);
   const q = await t.first(
-    'SELECT kind, target_person_id, after_json, status, proposer_id, new_person_id, rev FROM proposals WHERE tree_id = ?1 AND id = ?2',
+    'SELECT kind, target_person_id, after_json, status, proposer_id, new_person_id FROM proposals WHERE tree_id = ?1 AND id = ?2',
     [proposalId]
   );
   if (!q) return fail('not_found');
   const ck = checkDecision({ role: m.role, deciderId, proposerId: q.proposer_id, status: q.status, action: 'approve' });
   if (!ck.ok) return ck;
-  if (rev !== null && q.rev !== rev) return fail('proposal_changed');
   if (!APPLY_KINDS.includes(q.kind)) return fail('kind_not_supported');
   // Usulan berantai: induknya (usulan yang membuat kartu yang dirujuk) harus sudah disetujui lebih dulu.
   // Induk yang ditolak atau dibatalkan sudah menutup usulan ini lewat cascade; pemeriksaan ini hanya pagar tambahan.
@@ -621,7 +653,6 @@ export async function approveAndApply(db, { treeId, proposalId, deciderId, rev =
   const p = await prepare(t, { kind: q.kind, after, targetPersonId: q.target_person_id, role: m.role, now, newPersonId: q.new_person_id });
   if (!p.ok) return p;
   const stmts = plan(t, p, { proposalId, actor: deciderId, createdBy: q.proposer_id });
-  if (rev !== null) stmts.unshift(t.stmt("SELECT json('{') WHERE EXISTS (SELECT 1 FROM proposals WHERE tree_id = ?1 AND id = ?2 AND rev <> ?3)", [proposalId, rev]));
   const closeAt = stmts.length;
   stmts.push(...closeStmts(t, { proposalId, actorId: deciderId, status: 'approved', action: 'proposal.approve', reason: null, now }));
   const r = await runBatch(db, q.kind, stmts);

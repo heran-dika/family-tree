@@ -15,7 +15,7 @@ const MAX_ID = 64;
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const TOP = ['format', 'version', 'exportedAt', 'tree', 'people', 'nameVariants', 'parentChild', 'partnerships'];
-const PERSON = ['id', 'name', 'gender', 'confirmation', 'sourceNote', 'isPlaceholder', 'placeholderOf', 'archived', 'birth', 'death'];
+const PERSON = ['id', 'name', 'gender', 'confirmation', 'sourceNote', 'isPlaceholder', 'placeholderOf', 'archived', 'deceased', 'birth', 'death'];
 const DATE_KEYS = ['precision', 'year', 'date', 'month'];
 const PRECISIONS = ['full', 'year', 'approx', 'unknown', 'hidden'];
 
@@ -84,7 +84,7 @@ export function validateImport(input, { now = new Date() } = {}) {
     if (typeof r.id !== 'string' || !r.id || r.id.length > MAX_ID) return err(path, 'invalid_id');
     if (byId.has(r.id)) return err(path, 'duplicate_id');
     byId.set(r.id, null);
-    for (const k of ['isPlaceholder', 'archived']) {
+    for (const k of ['isPlaceholder', 'archived', 'deceased']) {
       if (r[k] !== undefined && typeof r[k] !== 'boolean') return err(path, `invalid_${k}`);
     }
     if (r.placeholderOf !== undefined && r.placeholderOf !== null) {
@@ -97,6 +97,7 @@ export function validateImport(input, { now = new Date() } = {}) {
     const c = cleanFields({
       display_name: r.name, gender: r.gender ?? null,
       confirmation: r.confirmation ?? 'unverified', source_note: r.sourceNote ?? null,
+      is_deceased: r.deceased === true || d.precision !== 'unknown',
       birth_date: b.date, birth_precision: b.precision, death_date: d.date, death_precision: d.precision,
     }, { create: true });
     if (!c.ok) return err(path, c.code);

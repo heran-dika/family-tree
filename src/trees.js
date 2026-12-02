@@ -58,15 +58,34 @@ export async function createTree(db, { accountId, name, selfName, selfGender = n
   return { ok: true, treeId, personId, name: tn };
 }
 
-// memberCount (anggota aktif) hanya untuk Owner/Admin; peran lain tidak menerimanya.
+export async function renameTree(db, { treeId, actorId }, name) {
+  const tn = typeof name === 'string' ? name.trim() : '';
+  if (!tn) return fail('name_required');
+  if (chars(tn) > MAX_TREE_NAME) return fail('name_too_long');
+  const m = await getMembership(db, treeId, actorId);
+  if (!m || !can(m.role, 'tree.rename')) return fail('forbidden');
+  const cur = await db.prepare('SELECT name FROM family_trees WHERE id = ?1').bind(treeId).first();
+  if (!cur) return fail('not_found');
+  if (cur.name === tn) return { ok: true, name: tn };
+  const t = forTree(db, treeId);
+  await db.batch([
+    db.prepare('UPDATE family_trees SET name = ?2 WHERE id = ?1').bind(treeId, tn),
+    t.stmt(
+      "INSERT INTO audit_events (id, tree_id, actor_id, action, target_type, target_id, before_json, after_json) VALUES (?2, ?1, ?3, 'tree.rename', 'tree', ?1, ?4, ?5)",
+      [newId(), actorId, JSON.stringify({ name: cur.name }), JSON.stringify({ name: tn })]
+    ),
+  ]);
+  return { ok: true, name: tn };
+}
+
 export async function listTrees(db, accountId) {
   const { results } = await db
     .prepare(
-      "SELECT t.id, t.name, m.role, (SELECT COUNT(*) FROM memberships x WHERE x.tree_id = t.id AND x.status = 'active') AS n FROM memberships m JOIN family_trees t ON t.id = m.tree_id WHERE m.account_id = ?1 AND m.status = 'active' ORDER BY t.created_at, t.id"
+      "SELECT t.id, t.name, m.role FROM memberships m JOIN family_trees t ON t.id = m.tree_id WHERE m.account_id = ?1 AND m.status = 'active' ORDER BY t.created_at, t.id"
     )
     .bind(accountId ?? '')
     .all();
-  return results.map((r) => ({ id: r.id, name: r.name, role: r.role, ...(r.role === 'owner' || r.role === 'admin' ? { memberCount: r.n } : {}) }));
+  return results.map((r) => ({ id: r.id, name: r.name, role: r.role }));
 }
 
 // Konteks penonton untuk redactPerson. Wali belum didefinisikan sebagai data (V4): himpunan kosong.
@@ -94,7 +113,7 @@ export async function readTree(db, { treeId, accountId, now = new Date() }) {
     const p = redactPerson(r, viewer, now);
     return {
       id: p.id, name: p.name, gender: p.gender, confirmation: p.confirmation,
-      isPlaceholder: p.isPlaceholder, placeholderOf: r.placeholder_of ?? null, birth: p.birth, death: p.death,
+      isPlaceholder: p.isPlaceholder, placeholderOf: r.placeholder_of ?? null, birth: p.birth, death: p.death, deceased: p.deceased,
     };
   });
   const ids = new Set(people.map((p) => p.id));

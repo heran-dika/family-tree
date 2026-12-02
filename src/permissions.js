@@ -16,6 +16,7 @@ const MIN_ROLE = {
   'photo.upload': 'contributor',
   'photo.report': 'viewer',
   'photo.moderate': 'admin',
+  'tree.rename': 'owner',
 };
 
 export function can(role, action) {
