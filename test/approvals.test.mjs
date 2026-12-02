@@ -32,7 +32,9 @@ const call = (e, path, { who = 'owner', method = 'GET', body, origin = BASE } = 
 const J = async (r) => { r = await r; const b = await r.json(); return { ...b, status: r.status, ...(b.status === undefined ? {} : { bodyStatus: b.status }) }; };
 const change = (e, body, who = 'con') => J(call(e, `/api/trees/${e.tid}/changes`, { who, method: 'POST', body }));
 const list = (e, who = 'owner') => J(call(e, `/api/trees/${e.tid}/proposals`, { who }));
-const act = (e, pid, action, who = 'owner', reason) => J(call(e, `/api/trees/${e.tid}/proposals/${pid}`, { who, method: 'POST', body: { action, ...(reason ? { reason } : {}) } }));
+// rev yang "dilihat" penyetuju = rev sekarang (kontrak 1 Des: approve/reject wajib rev, approve_chain wajib revs seluruh rantai)
+const seenRevs = (e) => Object.fromEntries(e.sqlite.prepare("SELECT id, rev FROM proposals WHERE status = 'pending'").all().map((r) => [r.id, r.rev]));
+const act = (e, pid, action, who = 'owner', reason) => J(call(e, `/api/trees/${e.tid}/proposals/${pid}`, { who, method: 'POST', body: { action, ...(reason ? { reason } : {}), ...(action === 'approve_chain' ? { revs: seenRevs(e) } : action === 'approve' || action === 'reject' ? (e.row(pid) ? { rev: e.row(pid).rev } : {}) : {}) } }));
 const tree = (e, who = 'owner') => J(call(e, `/api/trees/${e.tid}`, { who }));
 const mkPerson = (e, name, who = 'con') => change(e, { kind: 'person_create', after: { display_name: name } }, who);
 const kidOf = (e, parent, name, who = 'con') => change(e, { kind: 'parent_child', after: { action: 'create', parent_id: parent, relation_type: 'biological', parent_role: 'father', new_person: { display_name: name } } }, who);
@@ -172,18 +174,19 @@ test('batal oleh pengaju: turunan ikut batal; Owner tidak bisa membatalkan usula
   assert.equal((await act(e, fixed.proposalId, 'cancel', 'con')).code, 'not_pending'); // sudah disetujui: tidak bisa dibatalkan
 });
 
-test('V1: tanggal di usulan tampil apa adanya untuk Owner dan pengaju; tidak ada penanda masked', async () => {
+test('privasi: tanggal di usulan disamarkan menurut pembaca; tanggal tersembunyi tidak bocor lewat presisi', async () => {
   const e = await env();
   e.sqlite.exec(`INSERT INTO people(id,tree_id,display_name,birth_date,birth_precision,birth_visibility,visibility_by_self) VALUES ('h1','${e.tid}','Rahasia','1980-02-03','full','hidden',1),('d1','${e.tid}','Dewasa','1970-05-06','full','year',0)`);
   const r1 = await change(e, { kind: 'person_edit', targetPersonId: 'h1', after: { birth_date: '1981-01-01', birth_precision: 'full' } });
   const r2 = await change(e, { kind: 'person_edit', targetPersonId: 'd1', after: { birth_date: '1971-07-08', birth_precision: 'full' } });
   const n = await change(e, { kind: 'parent_child', after: { action: 'create', parent_id: 'd1', relation_type: 'biological', parent_role: 'father', new_person: { display_name: 'Bayi', birth_date: '2000-09-09', birth_precision: 'full' } } });
-  for (const who of ['owner', 'con']) {
-    const by = Object.fromEntries((await list(e, who)).proposals.map((p) => [p.id, p]));
-    assert.deepEqual([by[r1.proposalId].before.birth_date, by[r1.proposalId].after.birth_date, by[r1.proposalId].after.birth_precision], ['1980-02-03', '1981-01-01', 'full'], who);
-    assert.deepEqual([by[r2.proposalId].before.birth_date, by[r2.proposalId].after.birth_date, by[r2.proposalId].after.birth_precision], ['1970-05-06', '1971-07-08', 'full'], who);
-    assert.equal(by[n.proposalId].after.new_person.birth_date, '2000-09-09', who);
-  }
+  const by = Object.fromEntries((await list(e, 'owner')).proposals.map((p) => [p.id, p]));
+  assert.deepEqual([by[r1.proposalId].before.birth_date, by[r1.proposalId].after.birth_date, by[r1.proposalId].after.birth_precision], [null, null, 'unknown']);
+  assert.deepEqual([by[r2.proposalId].after.birth_date, by[r2.proposalId].after.birth_precision], ['1971', 'full']);
+  assert.equal(by[n.proposalId].after.new_person.birth_date, '2000');
+  const raw = JSON.stringify((await list(e, 'owner')).proposals);
+  for (const leak of ['1980-02-03', '1981-01-01', '1971-07-08', '1970-05-06', '2000-09-09']) assert.ok(!raw.includes(leak), leak);
+  assert.ok(!JSON.stringify(await list(e, 'con')).includes('1981-01-01'));
 });
 
 test('pasangan dengan orang baru: diajukan Contributor lalu disetujui; Owner tunggal langsung; bentuk salah ditolak', async () => {
@@ -237,7 +240,7 @@ test('isolasi pohon: Owner pohon lain tidak bisa melihat atau memutuskan usulan'
   const r = await mkPerson(e, 'Budi');
   const other = await J(await call(e, '/api/trees', { who: 'out', method: 'POST', body: { name: 'Lain', selfName: 'Orang' } }));
   assert.equal((await J(await call(e, `/api/trees/${other.tree.id}/proposals`, { who: 'out' }))).proposals.length, 0);
-  assert.equal((await J(await call(e, `/api/trees/${other.tree.id}/proposals/${r.proposalId}`, { who: 'out', method: 'POST', body: { action: 'approve' } }))).code, 'not_found');
+  assert.equal((await J(await call(e, `/api/trees/${other.tree.id}/proposals/${r.proposalId}`, { who: 'out', method: 'POST', body: { action: 'approve', rev: 1 } }))).code, 'not_found');
   assert.equal(e.row(r.proposalId).status, 'pending');
 });
 

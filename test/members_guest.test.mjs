@@ -139,24 +139,37 @@ test('daftar anggota Owner/Admin: lengkap dengan email, tamu tanpa email, sesi, 
   }
 });
 
-test('daftar anggota Contributor/Viewer: hanya Owner dan Admin, nama dan peran, tanpa email/sesi/id akun/Contributor lain', async () => {
+test('daftar anggota Contributor/Viewer: semua anggota aktif, hanya nama/peran/lastSeenAt/self; tanpa email, id akun, sesi, status tamu', async () => {
   const e = await env();
   const g = await guest(e, 'own');
   await guestLogin(e.db, { token: g.token, now: NOW });
+  e.sqlite.exec(`UPDATE memberships SET last_seen_at = '2026-12-01 08:30:00' WHERE account_id = 'con'`);
   for (const who of ['con', 'vw']) {
     const l = await listMembers(e.db, { treeId: T, actorId: who, now: NOW });
     assert.equal(l.manager, false);
-    assert.deepEqual(l.members.map((m) => [m.name, m.role]), [['Pemilik', 'owner'], ['Admin', 'admin'], ['Admin Dua', 'admin']]);
-    for (const m of l.members) assert.deepEqual(Object.keys(m).sort(), ['name', 'role', 'self']);
+    assert.deepEqual(l.members.map((m) => [m.name, m.role]), [['Pemilik', 'owner'], ['Admin', 'admin'], ['Admin Dua', 'admin'], ['Kontributor', 'contributor'], ['Nenek', 'viewer'], ['Penonton', 'viewer']]);
+    for (const m of l.members) assert.deepEqual(Object.keys(m).sort(), ['lastSeenAt', 'name', 'role', 'self']);
+    assert.equal(l.members.find((m) => m.name === 'Kontributor').lastSeenAt, '2026-12-01T08:30:00Z');
+    assert.equal(l.members.filter((m) => m.self).length, 1);
     const raw = JSON.stringify(l);
-    for (const leak of ['@x.com', 'guest.invalid', 'Kontributor', 'Penonton', 'Nenek', 'own', '2027']) assert.ok(!raw.includes(leak) || leak === 'own' && !raw.includes('own@'), `${who} bocor ${leak}`);
+    for (const leak of ['@', 'guest.invalid', 'accountId', 'sessionExpiresAt', 'guest"', '2027']) assert.ok(!raw.includes(leak), `${who} bocor ${leak}`);
   }
   assert.equal((await listMembers(e.db, { treeId: T, actorId: 'out', now: NOW })).code, 'forbidden');
   assert.equal((await listMembers(e.db, { treeId: T, actorId: 'zzz', now: NOW })).code, 'forbidden');
   e.sqlite.exec(`UPDATE memberships SET status = 'removed' WHERE account_id = 'vw'`);
   assert.equal((await listMembers(e.db, { treeId: T, actorId: 'vw', now: NOW })).code, 'forbidden');
+  assert.ok(!(await listMembers(e.db, { treeId: T, actorId: 'con', now: NOW })).members.some((m) => m.name === 'Penonton')); // yang dikeluarkan hilang dari daftar
   e.sqlite.exec(`UPDATE memberships SET status = 'pending' WHERE account_id = 'con'`);
   assert.equal((await listMembers(e.db, { treeId: T, actorId: 'con', now: NOW })).code, 'forbidden');
+});
+
+test('lastSeenAt juga dikirim ke Owner/Admin bersama email dan sesi', async () => {
+  const e = await env();
+  e.sqlite.exec(`UPDATE memberships SET last_seen_at = '2026-11-30 01:02:03' WHERE account_id = 'con'`);
+  const l = await listMembers(e.db, { treeId: T, actorId: 'adm', now: NOW });
+  const c = l.members.find((m) => m.accountId === 'con');
+  assert.deepEqual([c.lastSeenAt, c.email], ['2026-11-30T01:02:03Z', 'con@x.com']);
+  assert.equal(l.members.find((m) => m.accountId === 'vw').lastSeenAt, null);
 });
 
 test('daftar anggota tidak pernah memuat anggota pohon lain', async () => {
@@ -242,13 +255,13 @@ test('rute /api/auth/guest: tanpa sesi, Set-Cookie, token pakai-sekali; Origin w
   assert.equal((await mk.json()).code, 'tree_limit');
 });
 
-test('rute /members: Owner/Admin lengkap; Contributor/Viewer hanya pengelola; /members/:id hanya Owner/Admin', async () => {
+test('rute /members: Owner/Admin lengkap; Contributor/Viewer semua anggota tanpa email; /members/:id hanya Owner/Admin', async () => {
   const e = await env();
   const m = (who) => J(call(e, `/api/trees/${T}/members`, { who }));
   const o = await m('own');
   assert.deepEqual([o.status, o.manager, o.members.length], [200, true, 5]);
   assert.ok(o.members.some((x) => x.email === 'con@x.com'));
-  for (const who of ['con', 'vw']) { const r = await m(who); assert.deepEqual([r.status, r.manager, r.members.length], [200, false, 3]); assert.ok(!JSON.stringify(r).includes('@')); }
+  for (const who of ['con', 'vw']) { const r = await m(who); assert.deepEqual([r.status, r.manager, r.members.length], [200, false, 5]); assert.ok(!JSON.stringify(r).includes('@')); }
   assert.equal((await m('out')).status, 403);
   const act = (who, acc, body) => J(call(e, `/api/trees/${T}/members/${acc}`, { who, method: 'POST', body }));
   const conId = '33333333-3333-4333-8333-333333333333';

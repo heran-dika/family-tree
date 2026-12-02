@@ -431,10 +431,10 @@ const CYCLE_SQL =
   'WITH RECURSIVE d(id) AS (SELECT ?4 UNION SELECT e.child_id FROM parent_child_edges e JOIN d ON e.parent_id = d.id WHERE e.tree_id = ?1) SELECT 1 FROM d WHERE id = ?3';
 
 // Menyusun pernyataan penerapan dari hasil prepare().
-function plan(t, p, { proposalId, actor, createdBy, directNote = null }) {
+function plan(t, p, { proposalId, actor, createdBy }) {
   const { v, row, id } = p;
   const ks = Object.keys(v);
-  const note = proposalId ? `proposal:${proposalId}` : directNote;
+  const note = proposalId ? `proposal:${proposalId}` : null;
   const before = row ? Object.fromEntries(ks.map((k) => [k, row[k] ?? null])) : null;
   if (p.kind === 'partnership') {
     if (p.action === 'create') {
@@ -572,6 +572,7 @@ async function runBatch(db, kind, stmts) {
     return { ok: true, res: await db.batch(stmts) };
   } catch (e) {
     const msg = String(e?.message);
+    if (/malformed JSON/i.test(msg)) return fail('proposal_changed'); // pagar rev di approveAndApply
     if (kind === 'partnership' && /UNIQUE/i.test(msg)) return fail('duplicate_partnership');
     if (kind === 'parent_child' && /UNIQUE/i.test(msg)) return fail('duplicate_edge');
     if (kind === 'parent_child' && /integer overflow/i.test(msg)) return fail('would_create_cycle');
@@ -590,18 +591,21 @@ const idOut = (p) =>
       : { personId: p.id, ...(p.fills ? { identityFilled: true } : {}) };
 
 // Setujui usulan DAN terapkan isinya dalam satu batch.
-export async function approveAndApply(db, { treeId, proposalId, deciderId, now = new Date() }) {
+// rev (opsional): nomor revisi usulan yang dilihat penyetuju. Beda dengan yang tersimpan = proposal_changed, dan pagar di batch
+// membatalkan SEMUANYA bila pengaju mengedit tepat di antara pemeriksaan dan penerapan.
+export async function approveAndApply(db, { treeId, proposalId, deciderId, rev = null, now = new Date() }) {
   const m = await getMembership(db, treeId, deciderId);
   if (!m) return fail('forbidden');
   const t = forTree(db, treeId);
   await expireDue(db, treeId, now);
   const q = await t.first(
-    'SELECT kind, target_person_id, after_json, status, proposer_id, new_person_id FROM proposals WHERE tree_id = ?1 AND id = ?2',
+    'SELECT kind, target_person_id, after_json, status, proposer_id, new_person_id, rev FROM proposals WHERE tree_id = ?1 AND id = ?2',
     [proposalId]
   );
   if (!q) return fail('not_found');
   const ck = checkDecision({ role: m.role, deciderId, proposerId: q.proposer_id, status: q.status, action: 'approve' });
   if (!ck.ok) return ck;
+  if (rev !== null && q.rev !== rev) return fail('proposal_changed');
   if (!APPLY_KINDS.includes(q.kind)) return fail('kind_not_supported');
   // Usulan berantai: induknya (usulan yang membuat kartu yang dirujuk) harus sudah disetujui lebih dulu.
   // Induk yang ditolak atau dibatalkan sudah menutup usulan ini lewat cascade; pemeriksaan ini hanya pagar tambahan.
@@ -617,6 +621,7 @@ export async function approveAndApply(db, { treeId, proposalId, deciderId, now =
   const p = await prepare(t, { kind: q.kind, after, targetPersonId: q.target_person_id, role: m.role, now, newPersonId: q.new_person_id });
   if (!p.ok) return p;
   const stmts = plan(t, p, { proposalId, actor: deciderId, createdBy: q.proposer_id });
+  if (rev !== null) stmts.unshift(t.stmt("SELECT json('{') WHERE EXISTS (SELECT 1 FROM proposals WHERE tree_id = ?1 AND id = ?2 AND rev <> ?3)", [proposalId, rev]));
   const closeAt = stmts.length;
   stmts.push(...closeStmts(t, { proposalId, actorId: deciderId, status: 'approved', action: 'proposal.approve', reason: null, now }));
   const r = await runBatch(db, q.kind, stmts);
@@ -637,7 +642,7 @@ export async function applyDirect(db, { treeId, actorId, kind, targetPersonId = 
   const t = forTree(db, treeId);
   const p = await prepare(t, { kind, after, targetPersonId, role: m.role, now });
   if (!p.ok) return p;
-  const b = await runBatch(db, kind, plan(t, p, { proposalId: null, actor: actorId, createdBy: actorId, directNote: bootstrap && kind === 'parent_child' ? 'bootstrap' : null }));
+  const b = await runBatch(db, kind, plan(t, p, { proposalId: null, actor: actorId, createdBy: actorId }));
   if (!b.ok) return b;
   return { ok: true, ...idOut(p), warnings: p.warnings, at: sqlTime(now) };
 }
