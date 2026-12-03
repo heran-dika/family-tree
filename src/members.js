@@ -15,36 +15,37 @@ async function gate(db, treeId, actorId) {
   return m && can(m.role, 'member.remove') ? m : null;
 }
 
-// Semua anggota aktif boleh membaca daftar anggota (keputusan 1 Desember: supaya tidak terasa sendirian dan bisa lihat siapa yang
-// terakhir berkunjung). Yang dikirim ke Viewer/Contributor hanya nama, peran, waktu terakhir membuka pohon, dan penanda diri
-// sendiri. Email, id akun, status tamu, dan sisa sesi hanya untuk Owner/Admin (V2). Penyaringan di SINI, bukan di UI.
+// Semua anggota aktif boleh melihat daftar anggota (keputusan 2026-12-02): nama, peran, dan kapan terakhir berkunjung.
+// Email, penanda tanpa-email, dan sisa sesi hanya untuk Owner/Admin; disaring DI SINI (V2), bukan di UI.
 export async function listMembers(db, { treeId, actorId, now = new Date() }) {
   const me = await getMembership(db, treeId, actorId);
   if (!me || !can(me.role, 'tree.read')) return fail('forbidden');
   const manager = can(me.role, 'member.remove');
+  const iso = (s) => (s ? `${s.replace(' ', 'T')}Z` : null);
   const rows = await forTree(db, treeId).all(
     "SELECT m.account_id, m.role, m.created_at, m.last_seen_at, a.display_name, a.email, a.login_link, (SELECT MAX(s.expires_at) FROM sessions s WHERE s.account_id = m.account_id AND s.expires_at > ?2) AS sess FROM memberships m JOIN accounts a ON a.id = m.account_id WHERE m.tree_id = ?1 AND m.status = 'active' ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'contributor' THEN 2 ELSE 3 END, a.display_name, m.account_id",
     [sqlTime(now)]
   );
-  const iso = (t) => (t ? `${t.replace(' ', 'T')}Z` : null);
-  if (!manager) {
-    return { ok: true, manager: false, members: rows.map((r) => ({ name: r.display_name || 'Anggota', role: r.role, lastSeenAt: iso(r.last_seen_at), self: r.account_id === actorId })) };
-  }
-  return { ok: true, manager: true, members: rows.map((r) => ({ accountId: r.account_id, name: r.display_name || 'Anggota', email: r.login_link ? null : r.email, guest: r.login_link === 1, sessionExpiresAt: iso(r.sess), lastSeenAt: iso(r.last_seen_at), role: r.role, since: r.created_at, self: r.account_id === actorId })) };
+  return {
+    ok: true,
+    members: rows.map((r) => ({
+      accountId: r.account_id, name: r.display_name || 'Anggota', role: r.role, since: r.created_at,
+      self: r.account_id === actorId, lastSeenAt: iso(r.last_seen_at),
+      ...(manager ? { email: r.login_link ? null : r.email, guest: r.login_link === 1, sessionExpiresAt: iso(r.sess) } : {}),
+    })),
+  };
 }
 
-// Catat bahwa anggota membuka pohon. Paling sering sekali per jam per anggota: UPDATE yang tidak cocok tidak menulis baris,
-// jadi tidak memakan kuota tulis harian. Gagal mencatat tidak boleh menggagalkan pembacaan pohon.
-export const SEEN_EVERY_MS = 3600000;
+// Mencatat kunjungan terakhir (membuka pohon). Menulis paling banyak sekali per SEEN_INTERVAL per anggota,
+// supaya tidak memakan kuota tulis harian D1 tiap kali pohon dibuka. Kegagalan tulis tidak boleh merusak pembacaan.
+export const SEEN_INTERVAL = 60 * 60 * 1000;
 export async function touchSeen(db, { treeId, accountId, now = new Date() }) {
   try {
     await forTree(db, treeId).run(
       "UPDATE memberships SET last_seen_at = ?3 WHERE tree_id = ?1 AND account_id = ?2 AND status = 'active' AND (last_seen_at IS NULL OR last_seen_at <= ?4)",
-      [accountId, sqlTime(now), sqlTime(new Date(now.getTime() - SEEN_EVERY_MS))]
+      [accountId, sqlTime(now), sqlTime(new Date(now.getTime() - SEEN_INTERVAL))]
     );
-  } catch (e) {
-    console.error('touchSeen gagal', e?.message);
-  }
+  } catch { /* abaikan */ }
 }
 
 async function target(db, treeId, actorId, accountId, allowed) {

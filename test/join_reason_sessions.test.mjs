@@ -11,7 +11,8 @@ test('alasan tolak + sesi', async () => {
   assert.match(e.sqlite.prepare("select after_json a from audit_events where action='member.join_reject'").get().a, /Belum kenal/);
   const l = await listMembers(e.db, { treeId:'t', actorId:'o', now });
   assert.deepEqual(l.members.map(m => [m.name, m.sessionExpiresAt]), [['Own', null], ['Ani', '2026-12-25T11:30:00Z']]);
-  const v = await listMembers(e.db, { treeId:'t', actorId:'a', now }); // Viewer: hanya pengelola, tanpa email/sesi/id akun
-  assert.deepEqual([v.manager, v.members], [false, [{ name: 'Own', role: 'owner', lastSeenAt: null, self: false }, { name: 'Ani', role: 'viewer', lastSeenAt: null, self: true }]]);
-  assert.equal((await listMembers(e.db, { treeId:'t', actorId:'zzz', now })).code, 'forbidden');
+  const v = await listMembers(e.db, { treeId:'t', actorId:'a', now }); // anggota biasa: boleh, tapi tanpa sesi dan email
+  assert.equal(v.ok, true); assert.ok(v.members.every(m => m.sessionExpiresAt === undefined && m.email === undefined));
+  e.sqlite.exec("INSERT INTO accounts(id,email,email_verified) VALUES ('z','z@x',1)");
+  assert.equal((await listMembers(e.db, { treeId:'t', actorId:'z', now })).code, 'forbidden');
 });

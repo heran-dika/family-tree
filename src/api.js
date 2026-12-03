@@ -16,7 +16,7 @@
 //   POST /api/trees/:id/join-requests/:rid           { action: approve|reject, role?: viewer|contributor } (Owner/Admin)
 //   POST /api/join/lookup                            { code } nama pohon + nama pengelola
 //   POST /api/join                                   { code, message? } ajukan bergabung
-//   GET  /api/trees/:id/members                      anggota aktif (Owner/Admin)
+//   GET  /api/trees/:id/members                      anggota aktif, semua anggota boleh; email/guest/sessionExpiresAt hanya Owner/Admin; lastSeenAt untuk semua
 //   POST /api/trees/:id/members/:accountId          { action: role|remove, role? } (Owner/Admin)
 //   GET  /api/join/mine                              permintaan menunggu milik akun ini
 
@@ -26,7 +26,7 @@ import { decideChange, listProposals, submitChange } from './approvals.js';
 import { accessCodeStatus, createAccessCode, decideJoinRequest, listJoinRequests, lookupAccessCode, myJoinRequests, myRejectedRequests, requestJoin, revokeAccessCode } from './access.js';
 import { forTree } from './db.js';
 import { createGuest, guestLogin, reissueGuest } from './guest.js';
-import { listMembers, removeMember, setMemberRole } from './members.js';
+import { listMembers, removeMember, setMemberRole, touchSeen } from './members.js';
 import { findDuplicates } from './duplicates.js';
 import { exportTree } from './export.js';
 import { createTree, listTrees, readTree, renameTree } from './trees.js';
@@ -140,6 +140,7 @@ export async function handleApi(request, env, { now = new Date() } = {}) {
       }
       const r = await readTree(db, { treeId: id, accountId: me.id, now });
       if (!r.ok) return fail(r);
+      await touchSeen(db, { treeId: id, accountId: me.id, now });
       // catatan sumber (tidak ada di readTree): tidak disamarkan privasi, hanya untuk anggota yang sudah lolos readTree
       const notes = new Map((await forTree(db, id).all('SELECT id, source_note FROM people WHERE tree_id = ?1 AND archived_at IS NULL AND source_note IS NOT NULL')).map((n) => [n.id, n.source_note]));
       return json({ ...r, people: r.people.map((p) => (notes.has(p.id) ? { ...p, sourceNote: notes.get(p.id) } : p)) });
