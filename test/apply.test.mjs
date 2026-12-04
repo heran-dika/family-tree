@@ -831,7 +831,7 @@ test('relasi: orang tidak ada, milik pohon lain, diarsipkan ditolak', async () =
   assert.equal(nEdge(e), 0);
 });
 
-test('peringatan umur: hanya relasi biologis, hanya bila tanggal terlihat oleh pelaku', async () => {
+test('peringatan umur: hanya relasi biologis, dari tanggal yang tersimpan', async () => {
   const e = env();
   addTree(e);
   const w = async (after) => { const { id } = await eprop(e, after); return (await approve(e, id)).warnings; };
@@ -844,9 +844,9 @@ test('peringatan umur: hanya relasi biologis, hanya bila tanggal terlihat oleh p
   assert.deepEqual(await w(ec({ parent_id: 'old', child_id: 'young' })), []);
   e.sqlite.exec("DELETE FROM parent_child_edges");
   assert.deepEqual(await w(ec({ parent_id: 'a1', child_id: 'old' })), []); // tanggal tidak diketahui
-  // tanggal disembunyikan oleh pemiliknya: tidak boleh membocorkan urutan umur
+  // kolom privasi lama diabaikan (V1): urutan umur tetap dihitung dari tanggal yang tersimpan
   e.sqlite.exec("DELETE FROM parent_child_edges; UPDATE people SET birth_visibility='hidden', visibility_by_self=1 WHERE id='young'");
-  assert.deepEqual(await w(ec({ parent_id: 'young', child_id: 'old' })), []);
+  assert.deepEqual(await w(ec({ parent_id: 'young', child_id: 'old' })), ['parent_younger_than_child']);
   // orang baru yang lebih muda dari anaknya
   e.sqlite.exec("DELETE FROM parent_child_edges");
   assert.deepEqual(await w(ec({ parent_id: undefined, child_id: 'old', new_person: { display_name: 'Muda', birth_date: '2010', birth_precision: 'year' } })), ['parent_younger_than_child']);

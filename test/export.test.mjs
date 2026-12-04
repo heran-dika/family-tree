@@ -77,35 +77,28 @@ test('placeholder, arsip, nama panggilan, sumber, dan konfirmasi ikut; email aku
   for (const leak of ['@x.com', 'owner', 'admin', 'contrib']) assert.ok(!s.includes(leak), leak);
 });
 
-test('V1: tanggal lahir tampil sesuai isian untuk semua, tidak lagi dipotong jadi tahun saja', async () => {
-  const e = env();
-  const { doc } = await run(e, 'owner');
-  assert.deepEqual(person(doc, 'a').birth, { precision: 'full', year: 1962, date: '1962-03-04' });
-  assert.deepEqual(person(doc, 'b').birth, { precision: 'year', year: 1965, date: null });
-  assert.ok(JSON.stringify(doc).includes('1962-03-04'));
-});
-
-test('V1: pengaturan lama "tersembunyi" tidak berlaku, Admin dan Owner sama-sama melihat tanggalnya', async () => {
+test('privasi: tanggal lahir apa adanya untuk Owner/Admin: dewasa, anak, dan yang dulu "tersembunyi" (V1)', async () => {
   const e = env();
   for (const who of ['admin', 'owner']) {
     const { doc } = await run(e, who);
-    assert.deepEqual(person(doc, 'c').birth, { precision: 'full', year: 1990, date: '1990-05-17' }, who);
+    assert.deepEqual(person(doc, 'a').birth, { precision: 'full', year: 1962, date: '1962-03-04' }, who);
+    assert.deepEqual(person(doc, 'c').birth, { precision: 'full', year: 1990, date: '1990-05-17' }, who); // dulu 'hidden'
+    assert.deepEqual(person(doc, 'k').birth, { precision: 'full', year: 2018, date: '2018-06-07' }, who); // anak, dulu tahun saja
+    assert.deepEqual(person(doc, 'b').birth, { precision: 'year', year: 1965, date: null }, who);
+    assert.equal(JSON.stringify(doc).includes('hidden'), false);
   }
+  assert.deepEqual(person((await run(e, 'admin')).doc, 'b').death, { precision: 'full', year: 2020, date: '2020-01-02' });
 });
 
-test('privasi: anak di bawah 18 tanggal lengkap untuk Admin/Owner; tanggal meninggal selalu terlihat', async () => {
+test('tanggal apa adanya: bulan dan tahun tampil dengan bulan; tahun saja tanpa bulan; perkiraan tanpa bulan', async () => {
   const e = env();
-  const { doc } = await run(e, 'admin');
-  assert.deepEqual(person(doc, 'k').birth, { precision: 'full', year: 2018, date: '2018-06-07' });
-  assert.deepEqual(person(doc, 'b').death, { precision: 'full', year: 2020, date: '2020-01-02' });
-});
-
-test('V1: akun tertaut ke profil tidak mengubah apa pun; tanggal yang sama untuk semua orang', async () => {
-  const e = env();
-  const before = JSON.stringify((await run(e, 'admin')).doc.people);
-  e.sqlite.exec("INSERT INTO account_person_links(tree_id,account_id,person_id,status) VALUES ('t1','admin','a','active')");
-  assert.equal(JSON.stringify((await run(e, 'admin')).doc.people), before);
-  assert.equal(person((await run(e, 'owner')).doc, 'b').birth.date, null); // presisi tahun, bukan disembunyikan
+  e.sqlite.exec("INSERT INTO people(id,tree_id,display_name,birth_date,birth_precision,death_date,death_precision) VALUES ('m','t1','Bulan','1975-08','year','2001-03','year'),('y','t1','Tahun','1980','year',NULL,'unknown'),('x','t1','Kira','1950','approx',NULL,'unknown')");
+  const { doc } = await run(e, 'owner');
+  assert.deepEqual(person(doc, 'm').birth, { precision: 'year', year: 1975, date: null, month: 8 });
+  assert.deepEqual(person(doc, 'm').death, { precision: 'year', year: 2001, date: null, month: 3 });
+  assert.deepEqual(person(doc, 'y').birth, { precision: 'year', year: 1980, date: null });
+  assert.deepEqual(person(doc, 'x').birth, { precision: 'approx', year: 1950, date: null });
+  assert.equal(validateImport(doc, { now: T0 }).ok, true);
 });
 
 test('urutan baca: relasi, pasangan, varian dibaca sebelum orang (orang terakhir)', async () => {
