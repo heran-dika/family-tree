@@ -36,6 +36,8 @@ export function freshDb() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
   for (const f of MIGRATIONS) sqlite.exec(readFileSync(new URL(`../../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  // kolom proposals.rev (kunci versi usulan) sudah ada di D1 produksi; pastikan ada juga di skema uji
+  if (!sqlite.prepare("SELECT 1 FROM pragma_table_info('proposals') WHERE name = 'rev'").get()) sqlite.exec('ALTER TABLE proposals ADD COLUMN rev INTEGER NOT NULL DEFAULT 1');
   const count = (sql, ...p) => sqlite.prepare(sql).get(...p).n;
   return { sqlite, db: fakeD1(sqlite), count };
 }

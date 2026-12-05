@@ -282,9 +282,12 @@ const edgeWarnings = (type, parent, child, role, now) =>
   type === 'biological' && parentYounger(parent, child, role, now) ? ['parent_younger_than_child'] : [];
 
 // Penjaga: usulan ini masih pending. Tanpa proposalId (jalur langsung) selalu benar.
+// Kunci versi: saat menyetujui dengan `rev`, setiap pernyataan juga dijaga "belum diedit pengaju sejak dibaca".
+// Diisi tepat sebelum plan() dan dihapus sesudahnya (plan sinkron, tanpa await di antaranya).
+const REV_LOCK = new Map();
 const guard = (n, proposalId) =>
   proposalId
-    ? { sql: `EXISTS (SELECT 1 FROM proposals WHERE tree_id = ?1 AND id = ?${n} AND status = 'pending')`, p: [proposalId] }
+    ? { sql: `EXISTS (SELECT 1 FROM proposals WHERE tree_id = ?1 AND id = ?${n} AND status = 'pending'${REV_LOCK.has(proposalId) ? ` AND rev = ${REV_LOCK.get(proposalId)}` : ''})`, p: [proposalId] }
     : { sql: '1 = 1', p: [] };
 
 function auditStmt(t, e, proposalId) {
@@ -626,18 +629,21 @@ const idOut = (p) =>
       : { personId: p.id, ...(p.fills ? { identityFilled: true } : {}) };
 
 // Setujui usulan DAN terapkan isinya dalam satu batch.
-export async function approveAndApply(db, { treeId, proposalId, deciderId, now = new Date() }) {
+export async function approveAndApply(db, { treeId, proposalId, deciderId, rev, now = new Date() }) {
   const m = await getMembership(db, treeId, deciderId);
   if (!m) return fail('forbidden');
   const t = forTree(db, treeId);
   await expireDue(db, treeId, now);
   const q = await t.first(
-    'SELECT kind, target_person_id, after_json, status, proposer_id, new_person_id FROM proposals WHERE tree_id = ?1 AND id = ?2',
+    Number.isInteger(rev)
+      ? 'SELECT kind, target_person_id, after_json, status, proposer_id, new_person_id, rev FROM proposals WHERE tree_id = ?1 AND id = ?2'
+      : 'SELECT kind, target_person_id, after_json, status, proposer_id, new_person_id FROM proposals WHERE tree_id = ?1 AND id = ?2',
     [proposalId]
   );
   if (!q) return fail('not_found');
   const ck = checkDecision({ role: m.role, deciderId, proposerId: q.proposer_id, status: q.status, action: 'approve' });
   if (!ck.ok) return ck;
+  if (Number.isInteger(rev) && q.rev !== rev) return fail('proposal_changed');
   if (!APPLY_KINDS.includes(q.kind)) return fail('kind_not_supported');
   // Usulan berantai: induknya (usulan yang membuat kartu yang dirujuk) harus sudah disetujui lebih dulu.
   // Induk yang ditolak atau dibatalkan sudah menutup usulan ini lewat cascade; pemeriksaan ini hanya pagar tambahan.
@@ -652,9 +658,15 @@ export async function approveAndApply(db, { treeId, proposalId, deciderId, now =
   }
   const p = await prepare(t, { kind: q.kind, after, targetPersonId: q.target_person_id, role: m.role, now, newPersonId: q.new_person_id });
   if (!p.ok) return p;
-  const stmts = plan(t, p, { proposalId, actor: deciderId, createdBy: q.proposer_id });
+  if (Number.isInteger(rev)) REV_LOCK.set(proposalId, rev);
+  let stmts;
+  try {
+    stmts = plan(t, p, { proposalId, actor: deciderId, createdBy: q.proposer_id });
+  } finally {
+    REV_LOCK.delete(proposalId);
+  }
   const closeAt = stmts.length;
-  stmts.push(...closeStmts(t, { proposalId, actorId: deciderId, status: 'approved', action: 'proposal.approve', reason: null, now }));
+  stmts.push(...closeStmts(t, { proposalId, actorId: deciderId, status: 'approved', action: 'proposal.approve', reason: null, now, rev }));
   const r = await runBatch(db, q.kind, stmts);
   if (!r.ok) return r;
   if (r.res[closeAt].meta.changes !== 1) return fail('not_pending');

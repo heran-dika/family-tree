@@ -147,11 +147,13 @@ export async function markStale(db, treeId, personId, exceptProposalId = null) {
 
 // Pernyataan penutupan proposal (UPDATE status + audit). Dipisah supaya bisa digabung ke batch lain
 // (mis. penerapan usulan). Audit hanya masuk bila pembaruan ini yang benar-benar menutup proposal.
-export function closeStmts(t, { proposalId, actorId, status, action, reason, now }) {
+// `rev` (opsional): bila diberikan, penutupan hanya berhasil bila usulan belum diedit pengaju sejak dibaca (kunci versi).
+const revSql = (rev) => (Number.isInteger(rev) ? ` AND rev = ${rev}` : '');
+export function closeStmts(t, { proposalId, actorId, status, action, reason, now, rev }) {
   const at = sqlTime(now);
   return [
     t.stmt(
-      "UPDATE proposals SET status = ?2, decided_by = ?3, decided_at = ?4, rejection_reason = ?5 WHERE tree_id = ?1 AND id = ?6 AND status = 'pending'",
+      `UPDATE proposals SET status = ?2, decided_by = ?3, decided_at = ?4, rejection_reason = ?5 WHERE tree_id = ?1 AND id = ?6 AND status = 'pending'${revSql(rev)}`,
       [status, actorId, at, status === 'rejected' ? reason : null, proposalId]
     ),
     t.stmt(
@@ -164,11 +166,11 @@ export function closeStmts(t, { proposalId, actorId, status, action, reason, now
 // Menolak atau membatalkan usulan menutup SEMUA turunannya yang masih pending dalam batch yang sama (satu entri audit per usulan).
 // Pernyataan turunan dijaga "induk masih pending" dan dijalankan SEBELUM penutupan induk; penutupan induk tetap yang terakhir.
 // Menyetujui tidak pernah cascade.
-function cascadeStmts(t, { proposalId, actorId, status, action, now }) {
+function cascadeStmts(t, { proposalId, actorId, status, action, now, rev }) {
   const at = sqlTime(now);
   const why = status === 'rejected' ? 'Usulan induk ditolak' : status === 'cancelled' ? 'Usulan induk dibatalkan' : null;
   const seed = '?2';
-  const live = "EXISTS (SELECT 1 FROM proposals WHERE tree_id = ?1 AND id = ?2 AND status = 'pending')";
+  const live = `EXISTS (SELECT 1 FROM proposals WHERE tree_id = ?1 AND id = ?2 AND status = 'pending'${revSql(rev)})`;
   const dcond = `tree_id = ?1 AND status = 'pending' AND id IN (SELECT id FROM d) AND ${live}`;
   return [
     t.stmt(
@@ -200,16 +202,17 @@ export async function countDescendants(db, treeId, proposalId) {
   return r.n;
 }
 
-export async function decideProposal(db, { treeId, proposalId, deciderId, action, reason = null, now = new Date() }) {
+export async function decideProposal(db, { treeId, proposalId, deciderId, action, reason = null, rev, now = new Date() }) {
   if (action !== 'approve' && action !== 'reject') return fail('bad_action');
   const m = await getMembership(db, treeId, deciderId);
   if (!m) return fail('forbidden');
   const t = forTree(db, treeId);
   await expireDue(db, treeId, now);
-  const p = await t.first('SELECT status, proposer_id FROM proposals WHERE tree_id = ?1 AND id = ?2', [proposalId]);
+  const p = await t.first(Number.isInteger(rev) ? 'SELECT status, proposer_id, rev FROM proposals WHERE tree_id = ?1 AND id = ?2' : 'SELECT status, proposer_id FROM proposals WHERE tree_id = ?1 AND id = ?2', [proposalId]);
   if (!p) return fail('not_found');
   const v = checkDecision({ role: m.role, deciderId, proposerId: p.proposer_id, status: p.status, action, reason });
   if (!v.ok) return v;
+  if (Number.isInteger(rev) && p.rev !== rev) return fail('proposal_changed');
   return closePending(db, t, {
     proposalId,
     actorId: deciderId,
@@ -217,6 +220,7 @@ export async function decideProposal(db, { treeId, proposalId, deciderId, action
     action: `proposal.${action}`,
     reason: v.reason,
     now,
+    rev,
   }, { cascade: action === 'reject' });
 }
 

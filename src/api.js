@@ -6,7 +6,7 @@
 //   PATCH /api/trees/:id                             { name } ganti nama pohon (Owner), tercatat di audit
 //   POST /api/trees/:id/changes                      { kind, targetPersonId?, after } Admin/Owner: langsung 200 (relasi hanya di Mode Penyusunan Awal). Contributor, atau relasi setelah ada Admin kedua: diajukan, 202 { status:'pending', proposalId, newPersonId, dependsOn }
 //   GET  /api/trees/:id/proposals                    usulan (Contributor: miliknya; Owner/Admin: semua), tanggal lewat filter privasi
-//   POST /api/trees/:id/proposals/:pid               { action: approve|approve_chain|reject|cancel, reason? } (reject: alasan wajib; cancel: hanya pengaju, turunannya ikut)
+//   POST /api/trees/:id/proposals/:pid               { action: approve|approve_chain|reject|cancel|edit, reason?, after?, rev?, revs? } (approve/reject WAJIB `rev` = versi yang dilihat, approve_chain WAJIB `revs` {id: rev} untuk seluruh rantai; salah = 409 proposal_changed, kosong = 400 rev_required; reject: alasan wajib; cancel: hanya pengaju, turunannya ikut; edit: hanya pengaju, selagi pending, isi baru di `after`, sasaran tidak boleh berubah = ends_changed, sama persis = no_change)
 //   GET  /api/trees/:id/duplicates?name=&birth_year=
 //   GET  /api/trees/:id/export                       berkas JSON (Owner/Admin), tercatat di audit
 //   GET  /api/trees/:id/access-code                  { active, createdAt } (Owner)
@@ -43,7 +43,7 @@ const json = (body, status = 200, extra = {}) =>
 const NOT_FOUND = ['invalid_link', 'not_found', 'target_not_found', 'person_not_found', 'partnership_not_found', 'edge_not_found', 'invalid_code'];
 const CONFLICT = [
   'tree_limit', 'needs_proposal', 'duplicate_partnership', 'duplicate_edge', 'would_create_cycle', 'blocked_bootstrap',
-  'too_many_guests', 'has_children', 'person_is_account', 'cannot_archive', 'already_member', 'already_pending', 'too_many_pending', 'request_limit', 'join_failed', 'not_pending', 'blocked_by_parent', 'parent_not_pending', 'expired', 'too_many_biological_parents', 'too_many_adoptive_parents',
+  'too_many_guests', 'has_children', 'person_is_account', 'cannot_archive', 'already_member', 'already_pending', 'too_many_pending', 'request_limit', 'join_failed', 'not_pending', 'blocked_by_parent', 'parent_not_pending', 'expired', 'proposal_changed', 'too_many_biological_parents', 'too_many_adoptive_parents',
 ];
 export const statusOf = (code) =>
   code === 'forbidden' || code === 'self_approval' ? 403 : NOT_FOUND.includes(code) ? 404 : CONFLICT.includes(code) ? 409 : 400;
@@ -160,7 +160,7 @@ export async function handleApi(request, env, { now = new Date() } = {}) {
       if (!ID.test(rid)) return json({ ok: false, code: 'not_found' }, 404);
       const b = await needBody();
       if (b.bad) return json({ ok: false, code: b.bad }, b.status);
-      const r = await decideChange(db, { treeId: id, proposalId: rid, actorId: me.id, action: b.v.action, reason: b.v.reason ?? null, now });
+      const r = await decideChange(db, { treeId: id, proposalId: rid, actorId: me.id, action: b.v.action, reason: b.v.reason ?? null, after: b.v.after, sourceNote: b.v.sourceNote, rev: b.v.rev, revs: b.v.revs, now });
       if (!r.ok && r.failedAt) return json({ ok: false, code: r.code, approved: r.approved, failedAt: r.failedAt }, statusOf(r.code));
       return reply(r, (x) => x);
     }

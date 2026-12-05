@@ -32,7 +32,12 @@ const call = (e, path, { who = 'owner', method = 'GET', body, origin = BASE } = 
 const J = async (r) => { r = await r; const b = await r.json(); return { ...b, status: r.status, ...(b.status === undefined ? {} : { bodyStatus: b.status }) }; };
 const change = (e, body, who = 'con') => J(call(e, `/api/trees/${e.tid}/changes`, { who, method: 'POST', body }));
 const list = (e, who = 'owner') => J(call(e, `/api/trees/${e.tid}/proposals`, { who }));
-const act = (e, pid, action, who = 'owner', reason) => J(call(e, `/api/trees/${e.tid}/proposals/${pid}`, { who, method: 'POST', body: { action, ...(reason ? { reason } : {}) } }));
+const act = async (e, pid, action, who = 'owner', reason, extra = {}) => {
+  const body = { action, ...(reason ? { reason } : {}), ...extra };
+  if ((action === 'approve' || action === 'reject') && !('rev' in body)) body.rev = e.row(pid)?.rev;
+  if (action === 'approve_chain' && !('revs' in body)) body.revs = (await list(e, 'owner')).proposals.find((p) => p.id === pid)?.chain;
+  return J(call(e, `/api/trees/${e.tid}/proposals/${pid}`, { who, method: 'POST', body }));
+};
 const tree = (e, who = 'owner') => J(call(e, `/api/trees/${e.tid}`, { who }));
 const mkPerson = (e, name, who = 'con') => change(e, { kind: 'person_create', after: { display_name: name } }, who);
 const kidOf = (e, parent, name, who = 'con') => change(e, { kind: 'parent_child', after: { action: 'create', parent_id: parent, relation_type: 'biological', parent_role: 'father', new_person: { display_name: name } } }, who);
@@ -237,7 +242,7 @@ test('isolasi pohon: Owner pohon lain tidak bisa melihat atau memutuskan usulan'
   const r = await mkPerson(e, 'Budi');
   const other = await J(await call(e, '/api/trees', { who: 'out', method: 'POST', body: { name: 'Lain', selfName: 'Orang' } }));
   assert.equal((await J(await call(e, `/api/trees/${other.tree.id}/proposals`, { who: 'out' }))).proposals.length, 0);
-  assert.equal((await J(await call(e, `/api/trees/${other.tree.id}/proposals/${r.proposalId}`, { who: 'out', method: 'POST', body: { action: 'approve' } }))).code, 'not_found');
+  assert.equal((await J(await call(e, `/api/trees/${other.tree.id}/proposals/${r.proposalId}`, { who: 'out', method: 'POST', body: { action: 'approve', rev: 1 } }))).code, 'not_found');
   assert.equal(e.row(r.proposalId).status, 'pending');
 });
 
