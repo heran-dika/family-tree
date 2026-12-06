@@ -53,6 +53,7 @@ h1{font-size:calc(20px*var(--ts,1));margin:0}
 .pt[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
 .lg2{position:absolute;left:10px;top:62px;z-index:3;display:none;max-width:240px;padding:8px 10px;border:1.5px solid var(--bd);border-radius:12px;background:var(--card);font-size:calc(12px*var(--ts,1));line-height:1.7;pointer-events:none}
 .lg2.o{display:block}
+.lg2 .rts{margin-top:6px}.lg2 .rtl{font-weight:700;margin-top:5px}.lg2 .rt{padding:4px 9px;margin:3px 4px 0 0;min-height:0;font-size:calc(11px*var(--ts,1));text-align:left}.lg2 .rt.on{border-width:2.5px;font-weight:700}
 .no{position:absolute;left:-9px;top:-9px;width:22px;height:22px;border-radius:50%;background:var(--card);border:1.5px solid var(--ink);color:var(--ink);font-style:normal;font-size:calc(11px*var(--ts,1));font-weight:700;line-height:19px;text-align:center}
 .card.hint{outline:4px solid var(--pend);outline-offset:3px}
 .card.gh{border-style:dashed;background:transparent;color:var(--mut)}
@@ -192,6 +193,17 @@ html[data-tap="1"] .sl{display:none}
 .tsr{display:flex;gap:8px;align-items:center}.tsr .ch{width:48px;padding:0;flex:none}
 .bellb{width:44px;height:44px;flex:none}.rw .tsw{min-width:0}
 .mm{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:calc(11px*var(--ts,1))}.mm .ss{margin-top:2px;font-size:inherit}
+.tag.bt.pnd{background:var(--pendbg);color:var(--pend);border:1.5px dashed var(--pend)}
+.yc{display:flex;align-items:center;justify-content:center;height:180px}
+.yf{min-height:44px;min-width:78px;border:1.5px solid var(--acc);border-radius:12px;background:var(--card);color:var(--acc);font:700 calc(16px*var(--ts,1)) Inter,system-ui,sans-serif;padding:0 10px;cursor:pointer}
+#yo{position:absolute;inset:0;z-index:70}
+.yb{position:absolute;inset:0;background:rgba(31,65,114,.55)}
+.yc2{position:absolute;left:24px;right:24px;top:14%;background:var(--card);border-radius:20px;padding:20px;display:flex;flex-direction:column;align-items:center;gap:12px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.ydg{display:flex;gap:8px;cursor:text}.ydc{width:52px;height:60px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700}.ydc.on{border:2px solid var(--acc)}
+#yin{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.kpd{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}.kpd button{min-height:44px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:600 18px Inter,system-ui,sans-serif}
+.odd{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#F5B800;color:#1f4172;font-weight:800;flex:none}
+.odn{color:#7a5a00}
 </style>
 </head>
 <body>
@@ -264,7 +276,7 @@ const rid=x=>x&&x[0]==='~'?x.slice(1):x;
 const lnk=(a,b)=>S.sp.find(s=>(s.a===a&&s.b===b)||(s.a===b&&s.b===a));
 const TL={biologis:'kandung',adopsi:'adopsi',tiri:'tiri',wali:'wali'},SL={menikah:'menikah',cerai:'cerai',tidak:'status belum diketahui'},SL2={cerai:'Cerai'},TG={adopsi:'Adopsi',tiri:'Tiri',wali:'Anak asuh'};
 const bioOnly=id=>{const ls=S.par.filter(l=>l.c===id);return ls.length>0&&ls.every(l=>l.t==='biologis');};
-const sibInfo=id=>{if(!bioOnly(id))return null;const k=parOf(id).slice().sort().join('+');const g=Object.keys(S.people).filter(c=>bioOnly(c)&&parOf(c).slice().sort().join('+')===k).sort((a,b)=>(+P(a).y||9999)-(+P(b).y||9999));return{n:g.indexOf(id)+1,N:g.length};};
+const bk=i=>{const q=P(i)||{};return(q.bd?q.bd:q.y?q.y+'-99-99':'9999-99-99')+'|'+i;};const sibInfo=id=>{if(!bioOnly(id))return null;const k=parOf(id).slice().sort().join('+');const g=Object.keys(S.people).filter(c=>bioOnly(c)&&parOf(c).slice().sort().join('+')===k).sort((a,b)=>bk(a)<bk(b)?-1:1);return{n:g.indexOf(id)+1,N:g.length};};
 const kidRow=(lab,cs)=>`<div style="margin-top:6px"><b>${lab}</b> <span class="cr" style="margin-top:4px">${cs.map(c=>`<button class="ch" data-act="${S.role==='viewer'?'spick':'kid'}" data-id="${c}">${esc(P(c).n)}</button>`).join('')}</span></div>`;
 const kidsHtml=(id,skip)=>{const G={};S.par.filter(l=>l.p===id&&!(skip&&l.t==='biologis'&&skip.has(l.c))).forEach(l=>{const oth=S.par.filter(k=>k.c===l.c&&k.p!==id&&k.t==='biologis').map(k=>esc(P(k.p).n));const key=l.t==='biologis'?'Anak '+(oth.length?'dengan '+oth.join(' dan '):'(pasangan belum diketahui)'):({adopsi:'Anak angkat',tiri:'Anak tiri',wali:'Anak asuh (perwalian)'}[l.t]||'Anak');(G[key]=G[key]||[]).push(l.c);});return Object.entries(G).map(([k,v])=>kidRow(k+':',v)).join('');};
 // per pasangan: kartu pasangan (ketuk Ubah) lalu anak kandung bersama pasangan itu; sisanya (angkat, tiri, wali, pasangan belum diketahui) di bawah
@@ -281,13 +293,13 @@ const LB={parent:'orang tua',spouse:'pasangan',child:'anak'};
 const TY=[['biologis','Biologis'],['adopsi','Adopsi'],['tiri','Orang tua tiri'],['wali','Orang tua wali']];
 const CL={biologis:'Anak kandung',adopsi:'Anak angkat',tiri:'Anak tiri',wali:'Anak asuh'};
 // orang tua kandung maks 2; kalau sudah 2 kandung, adopsi juga mati (tidak mungkin diadopsi); angkat maks 2
-const tyOff=(k,id,t)=>{if(k!=='parent')return false;const n=x=>S.par.filter(l=>l.c===id&&l.t===x).length;return (t==='biologis'&&n('biologis')>=2)||(t==='adopsi'&&(n('biologis')>=1||n('adopsi')>=2));};
+const tyOff=(k,id,t)=>{if(k!=='parent')return false;const n=x=>S.par.filter(l=>l.c===id&&l.t===x).length;return (t==='biologis'&&n('biologis')>=2)||(t==='adopsi'&&n('adopsi')>=2);};
 const bioG=of=>{const b=uniq(S.par.filter(l=>l.c===of&&l.t==='biologis').map(l=>l.p));return b.length===1?(P(b[0]).g||''):'';};
 const autoG=()=>'',reqG=()=>'',gDis=()=>false;
 const rDis=(f,v)=>f.k==='parent'&&gDis(f,v==='father'?'L':'P');
 const roleOfG=g=>g==='L'?'father':g==='P'?'mother':'';
 const roleBlock=f=>{if(f.k==='parent'||(f.k==='child'&&!P(f.of).g))return`<label>${f.k==='parent'?'Peran orang tua':'Peran '+esc(P(f.of).n)+' untuk anak ini'}</label><div class="cr">${[['father','Ayah'],['mother','Ibu']].map(([v,l])=>`<button class="ch${f.role===v?' on':''}" data-act="prole" data-id="${v}" aria-pressed="${f.role===v}"${rDis(f,v)?' disabled':''}>${l}</button>`).join('')}</div>`;return'';};
-const tyNote=f=>f.k!=='parent'?'':[tyOff('parent',f.of,'biologis')&&'Sudah ada 2 orang tua kandung, jadi Biologis tidak tersedia.',tyOff('parent',f.of,'adopsi')&&'Adopsi tidak tersedia kalau sudah ada orang tua kandung atau 2 orang tua angkat.'].filter(Boolean).map(t=>`<div class="m">${t}</div>`).join('');
+const tyNote=f=>f.k!=='parent'?'':[tyOff('parent',f.of,'biologis')&&'Sudah ada 2 orang tua kandung, jadi Biologis tidak tersedia.',tyOff('parent',f.of,'adopsi')&&'Adopsi tidak tersedia kalau sudah ada 2 orang tua angkat. Orang tua kandung tetap boleh diisi.'].filter(Boolean).map(t=>`<div class="m">${t}</div>`).join('');
 // jembatan ∩: garis horizontal melompati garis vertikal yang memotongnya
 const HR=5;
 function segs(d){const o=[];let x=0,y=0;(d.match(/[MLHV][^MLHV]*/g)||[]).forEach(t=>{const c=t[0],n=t.slice(1).trim().split(/[ ,]+/).map(Number);if(c==='M'){x=n[0];y=n[1];o.push(['M',x,y]);return;}let nx=x,ny=y;if(c==='L'){nx=n[0];ny=n[1];}else if(c==='H')nx=n[0];else ny=n[0];o.push(['L',x,y,nx,ny]);x=nx;y=ny;});return o;}
@@ -295,14 +307,20 @@ const hop=(s,ref)=>{const V=[];(ref.match(/ d="[^"]*"/g)||[]).forEach(m=>segs(m.
 return s.replace(/ d="([^"]*)"/g,(m,d)=>' d="'+segs(d).map(g=>{if(g[0]==='M')return'M'+g[1]+' '+g[2];const[,x1,y,x2,y2]=g;if(y!==y2||x1===x2)return'L'+x2+' '+y2;const dir=x2>x1?1:-1,lo=Math.min(x1,x2),hi=Math.max(x1,x2);const xs=[...new Set(V.filter(v=>v[0]-HR>lo&&v[0]+HR<hi&&y>v[1]+4&&y<v[2]-4).map(v=>v[0]))].sort((a,b)=>(a-b)*dir);let r='',last=-1e9;xs.forEach(x=>{if(Math.abs(x-last)<2*HR)return;last=x;r+='L'+(x-dir*HR)+' '+y+'A'+HR+' '+HR+' 0 0 '+(dir>0?1:0)+' '+(x+dir*HR)+' '+y;});return r+'L'+x2+' '+y2;}).join('')+'"');};
 const vp=$('#vp');
 // jalur dari fokus ke acuan lewat garis orang tua; puncak jalur = leluhur bersama terdekat
-function pathInfo(x,a){
-if(x===a)return{apex:x,on:new Set([x])};
-const up=src=>{const prev={[src]:null},q=[src];while(q.length){const c=q.shift();pp(c).forEach(p=>{if(!(p in prev)){prev[p]=c;q.push(p);}});}return prev;};
-const chain=(prev,src,c)=>{const r=[c];while(r[r.length-1]!==src)r.push(prev[r[r.length-1]]);return r;};
-const px=up(x),pa=up(a);let best=null;
-Object.keys(px).forEach(c=>{if(c in pa){const A=chain(px,x,c),B=chain(pa,a,c),d=A.length+B.length;if(!best||d<best.d)best={d,c,A,B};}});
-return best?{apex:best.c,on:new Set([...best.A,...best.B])}:null;
-}
+function pathExists(x,a){const up=src=>{const seen={[src]:1},q=[src];while(q.length){const c=q.shift();pp(c).forEach(p=>{if(!seen[p]){seen[p]=1;q.push(p);}});}return seen;};const ux=up(x),ua=up(a);return Object.keys(ux).some(c=>c in ua);}
+function pathRoutes(x,a){const CAP=120,SLACK=8;if(x===a)return[{apex:x,A:[x],B:[x],len:0,on:new Set([x])}];
+const dn=src=>{const dist={[src]:0},q=[src];while(q.length){const c=q.shift();pp(c).forEach(p=>{if(!(p in dist)){dist[p]=dist[c]+1;q.push(p);}});}return dist;};
+const dx=dn(x),da=dn(a);let best=1e9;Object.keys(dx).forEach(c=>{if(c in da)best=Math.min(best,dx[c]+da[c]);});if(best===1e9)return[];
+const ups=(src,c,lim)=>{const out=[],rec=(y,path)=>{if(out.length>=60)return;if(y===c){out.push(path.slice());return;}if(path.length-1>=lim)return;for(const p of pp(y)){if(path.includes(p))continue;path.push(p);rec(p,path);path.pop();}};rec(src,[src]);return out;};
+const res=[];Object.keys(dx).forEach(c=>{if(!(c in da)||dx[c]+da[c]>best+SLACK)return;ups(x,c,dx[c]+SLACK).forEach(A=>{ups(a,c,da[c]+SLACK).forEach(B=>{const L=A.length+B.length-2;if(L>best+SLACK)return;if(A.slice(0,-1).some(p=>B.includes(p)))return;res.push({apex:c,A,B,len:L,on:new Set([...A,...B])});});});});
+res.sort((p,q)=>p.len-q.len);const lineal=res.some(r=>r.apex===x||r.apex===a);if(lineal)for(let i=res.length;i--;)if(res[i].apex!==x&&res[i].apex!==a)res.splice(i,1);const out=[];res.forEach(r=>{const k=r.A.slice(0,-1).join()+'|'+r.B.slice(0,-1).join();if(out.some(o=>o.k===k&&(spOf(o.apex).includes(r.apex)||spOf(r.apex).includes(o.apex))))return;if(out.length<CAP){r.k=k;out.push(r);}});return out;}
+function pathInfo(x,a,k){const r=pathRoutes(x,a);if(!r.length)return null;if(k===undefined&&S.rtKey!==x+'|'+a){S.rtKey=x+'|'+a;S.route=0;}const i=Math.min(k===undefined?(S.route||0):k,r.length-1);return{apex:r[i].apex,on:r[i].on,n:r.length,k:i};}
+const rtSeq=r=>[...r.A,...r.B.slice(0,-1).reverse()];
+function routeForks(R,k){const sq=rtSeq(R[k]),rows=[];for(let i=0;i<sq.length-1;i++){const pre=sq.slice(0,i+1),c=R.filter(q=>{const t=rtSeq(q);return pre.every((n,j)=>t[j]===n);}),opts=[...new Set(c.map(q=>rtSeq(q)[i+1]).filter(Boolean))];if(opts.length>1)rows.push({i,at:sq[i],opts,cur:sq[i+1]});}return rows;}
+function routePick(R,k,i,opt){const sq=rtSeq(R[k]),pre=sq.slice(0,i+1),sc=q=>{const t=rtSeq(q);let m=0;for(let j=i+2;j<Math.min(t.length,sq.length);j++)if(t[j]===sq[j])m++;return m;};const c=R.map((q,x)=>({q,x})).filter(o=>{const t=rtSeq(o.q);return pre.every((n,j)=>t[j]===n)&&t[i+1]===opt;}).sort((p,q)=>sc(q.q)-sc(p.q)||p.q.len-q.q.len);return c.length?c[0].x:k;}
+const sh3=n=>String(n).split(' ').slice(0,3).join(' ');
+function routeBox(){const R=pathRoutes(S.focus,S.anchor);if(R.length<2)return'';const k=Math.min(S.route||0,R.length-1),fk=routeForks(R,k);if(!fk.length)return'';return'<div class="rts">'+fk.map(f=>`<div class="rtl">Di ${esc(sh3(P(f.at).n))}, lewat</div>`+f.opts.map(o=>`<button class="b o2 rt${o===f.cur?' on':''}" data-act="route" data-i="${f.i}" data-o="${o}">${esc(sh3(P(o).n))}</button>`).join('')).join('')+'</div>';}
+
 // garis tambahan orang tua non-kandung: titik awal dan apakah terlalu jauh untuk digambar
 const xlines=L=>{const{pos,gm,W,H}=L,o=[];Object.keys(pos).forEach(c=>{const gmm=gm[c];if(!gmm)return;const by={};
 S.par.filter(l=>l.c===c&&l.t!=='biologis'&&pos[l.p]&&!gmm.includes(l.p)).forEach(l=>{(by[l.t]=by[l.t]||[]).push(l.p);});
@@ -343,13 +361,13 @@ const bioOf=c=>S.par.filter(l=>l.c===c&&l.t==='biologis').map(l=>l.p);
 const isAsuh=c=>{const ls=S.par.filter(l=>l.c===c);return ls.length>0&&ls.every(l=>l.t==='wali');};
 const maxD=2+S.up,lin=new Set(),tops=[],pin={};const rkr=(id,df)=>RK&&RK[id]!=null&&RK[f]!=null?RK[id]-RK[f]:df;
 if(!pm){const walk=(q,d)=>{lin.add(q);const ps=pp(q);if(!ps.length)return;const s=ps.slice().sort((a,b)=>rk(a)-rk(b));pin[s[0]]=1e9;if(s[1])pin[s[1]]=-1e9;s.forEach(p=>lin.add(p));if(d+1>=maxD||s.every(p=>!pp(p).length))tops.push({set:s,row:rkr(s[0],-(d+1))});else s.forEach(p=>walk(p,d+1));};walk(f,0);}
-let owner={},lvl={},nodes=[],hs=0;const gm={};const SHD=shp||new Set(),CFX=[],cons=(a,b)=>a!==b&&!!pathInfo(a,b);
+let owner={},lvl={},nodes=[],hs=0;const gm={};const SHD=shp||new Set(),CFX=[],cons=(a,b)=>a!==b&&pathExists(a,b);
 const pkid=id=>pm&&[...PI.on].some(q=>pp(q).includes(id));
 const dflt=(id,row,inF)=>pm?{u:isOn(id),k:isOn(id)&&pkid(id)}:(row<0||id===f||inF?{u:true,k:!(inF&&row>=2)}:{u:false,k:false});
 const uopen=(id,row,inF)=>dflt(id,row,inF).u!==S.tog.has('u:'+id);
 const gopen=(id,key,row,inF)=>{const d=dflt(id,row,inF),o=d.k||(!d.u&&S.tog.has('u:'+id));return o!==S.tog.has('g:'+id+'|'+key);};
 const cluster=(main,row,inF)=>{
-const SPo=spOf(main),real=SPo.filter(s=>!owner[s]&&!SHD.has(main+'|'+s)),shs=SPo.filter(s=>owner[s]||SHD.has(main+'|'+s)),open=uopen(main,row,inF);shs.forEach(s=>{GH['~'+s]={...P(s),shadow:s};});SPo.forEach(s=>{if(open&&owner[s]&&!SHD.has(main+'|'+s))CFX.push({key:main+'|'+s,k:s,pm:main});});
+const SPo=spOf(main),real=SPo.filter(s=>!owner[s]&&!SHD.has(main+'|'+s)),shs=SPo.filter(s=>SHD.has(main+'|'+s)),open=uopen(main,row,inF);shs.forEach(s=>{GH['~'+s]={...P(s),shadow:s};});SPo.forEach(s=>{if(open&&owner[s]&&!SHD.has(main+'|'+s))CFX.push({key:main+'|'+s,k:s,pm:main});});
 const srt=[...real,...shs.map(s=>'~'+s)].sort((a,b)=>{const ka=lnk(main,rid(a)),kb=lnk(main,rid(b)),ea=(ka.t&&ka.t!=='menikah')?1:0,eb=(kb.t&&kb.t!=='menikah')?1:0;return ea-eb||(+kb.y||0)-(+ka.y||0);});
 let sps=open?srt:[];
 const bio1=chOf(main).some(c=>{const b=bioOf(c);return b.length===1&&b[0]===main;});
@@ -382,8 +400,8 @@ gl.forEach(g=>{
 g.total=g.list.length;g.open=gopen(c.main,g.key,row,inF);g.ents=[];if(!g.open&&lin.size){const lk=g.list.filter(k=>lin.has(k));if(lk.length){g.rest=g.total-lk.length;g.list=lk;g.open=true;}}
 if(!g.open){if(c.open)hs=1;}
 else{
-const sk=k=>isAsuh(k)?1e8:k in pin?pin[k]:yr(k);
-g.list.sort((a,b)=>sk(a)-sk(b));
+const sk=k=>isAsuh(k)?1e8:0;
+g.list.sort((a,b)=>(sk(a)-sk(b))||(bk(a)<bk(b)?-1:1));
 const kidInF=inF||c.main===f;
 g.list.forEach(k=>{let nn=owner[k];if(nn){const x=nn.cl.find(q=>q.main!==k&&q.mem.includes(k));if(x)CFX.push({key:x.main+'|'+k,k,pm:c.main,rel:false});if(c.shs.some(q=>parOf(k).includes(q)))return;}if(!nn){nn=mk([k],rkr(k,row+1),kidInF);nn.by=N;}g.ents.push({c:k,n:nn,asuh:isAsuh(k)});gm[k]=[c.main,g.key,rid(g.key)];});
 }
@@ -397,7 +415,7 @@ const build=()=>{owner={};lvl={};nodes=[];hs=0;CFX.length=0;Object.keys(gm).forE
 if(pm)return[mk([PI.apex],rkr(PI.apex,0),false)];
 if(!tops.length)return[mk([f],0,false)];
 const rows=[];tops.forEach(t=>{if(!rows.includes(t.row))rows.push(t.row);});
-return rows.map(row=>mk(uniq(tops.filter(t=>t.row===row).map(t=>mainOf(t.set))),row,false));};
+rows.sort((a,b)=>a-b);return rows.map(row=>{const ms=uniq(tops.filter(t=>t.row===row).map(t=>mainOf(t.set))).filter(m=>!owner[m]);return ms.length?mk(ms,row,false):null;}).filter(Boolean);};
 let roots=build();if(CFX.some(o=>o.rel&&!SHD.has(o.key))){CFX.forEach(o=>{if(o.rel){SHD.add(o.key);SHD.add(o.key.split('|').reverse().join('|'));}});roots=build();}
 if(!owner[f]){tops.length=0;roots=build();}
 const meas=N=>{if(N.done)return;N.done=1;
@@ -423,6 +441,90 @@ rowsS.forEach(r=>{rowTop[r]=yy;const mv=Math.max(0,...nodes.filter(N=>N.placed&&
 const sh=pad-Math.min(...ids.map(i=>pos[i].x));
 ids.forEach(i=>{const q=pos[i];q.x+=sh;q.rowY=rowTop[q.row]+q.dy;q.y=q.rowY-q.ext;q.h=H+q.ext;});
 nodes.forEach(N=>{if(N.placed)N.ul+=sh;});
+{if(!pm){
+const kmap=new Map();nodes.forEach(N=>{if(N.placed&&N.by){if(!kmap.has(N.by))kmap.set(N.by,[]);kmap.get(N.by).push(N);}});
+const subN=n=>{const o=[n],q=[n];while(q.length){const m=q.pop();(kmap.get(m)||[]).forEach(c=>{o.push(c);q.push(c);});}return o;};
+const idsN=ns=>ns.flatMap(M=>M.cl.flatMap(c=>c.mem)).filter(i=>pos[i]);
+const mvRaw=(ns,dx)=>{idsN(ns).forEach(i=>pos[i].x+=dx);ns.forEach(M=>{M.ul+=dx;});};
+const rowsOf=ids=>{const r={};ids.forEach(i=>{const y=Math.round(pos[i].y),x=pos[i].x;r[y]=r[y]===undefined?[x,x+W]:[Math.min(r[y][0],x),Math.max(r[y][1],x+W)];});return r;};
+nodes.filter(N=>N.placed&&!N.stack&&N.seq&&N.seq.length).sort((p,q)=>q.row-p.row).forEach(N=>{
+const ch=[];N.seq.forEach(s=>{if(s.n.by===N&&s.n.placed&&!ch.some(o=>o.n===s.n))ch.push({n:s.n,g:s.g});});
+const acc={};
+ch.forEach((o,i)=>{const ns=subN(o.n),ids=idsN(ns),rows=rowsOf(ids),ky=Math.round(pos[o.n.cl[0].main].y);
+if(i>0){let d=1e9;Object.keys(rows).forEach(y=>{if(acc[y]!==undefined){const gp=(+y===ky)?(ch[i-1].g===o.g?GP:GG):40;d=Math.min(d,rows[y][0]-(acc[y]+gp));}});
+if(d>0&&d<1e9){const set=new Set(ids);Object.keys(pos).forEach(k=>{if(set.has(k))return;ids.forEach(m=>{if(Math.abs(pos[k].y-pos[m].y)<1&&pos[k].x+W<=pos[m].x+0.5)d=Math.min(d,pos[m].x-(pos[k].x+W+24));});});
+d=Math.floor(d);if(d>0){mvRaw(ns,-d);Object.keys(rows).forEach(y=>{rows[y]=[rows[y][0]-d,rows[y][1]-d];});}}}
+Object.keys(rows).forEach(y=>{acc[y]=acc[y]===undefined?rows[y][1]:Math.max(acc[y],rows[y][1]);});});
+if(N.by){N.cl.forEach(c=>{const kids=(N.vis||[]).filter(g=>g.c===c).flatMap(g=>g.ents).filter(e=>e.n.by===N&&pos[e.c]);if(!kids.length)return;
+const mem=c.mem.filter(i=>pos[i]);if(!mem.length)return;const l=Math.min(...mem.map(i=>pos[i].x)),r=Math.max(...mem.map(i=>pos[i].x))+W;
+const kl=Math.min(...kids.map(e=>pos[e.c].x)),kr=Math.max(...kids.map(e=>pos[e.c].x))+W;let d=Math.round((kl+kr)/2-(l+r)/2);if(Math.abs(d)<2)return;
+const oth=Object.keys(pos).filter(i=>!mem.includes(i)&&Math.abs(pos[i].y-pos[mem[0]].y)<1);
+const ok=dd=>oth.every(i=>pos[i].x+W+24<=l+dd||pos[i].x>=r+dd+24);
+if(!ok(d)){const st=d>0?-8:8;while(d!==0&&!ok(d))d+=st;}
+if(d){mem.forEach(i=>pos[i].x+=d);(N.vis||[]).filter(g=>g.c===c).forEach(g=>g.ax+=d);}});}
+});}}
+{if(!pm){const rootOf=N=>{let r=N,g=0;while(r.by&&g++<60)r=r.by;return r;};
+const byRoot=new Map();nodes.forEach(N=>{if(!N.placed)return;const r=rootOf(N);if(!byRoot.has(r))byRoot.set(r,[]);byRoot.get(r).push(N);});
+const idsOf=N=>N.cl.flatMap(c=>c.mem).filter(i=>pos[i]);
+const info=[...byRoot.entries()].map(([r,ns])=>({ns,ids:ns.flatMap(idsOf)})).filter(o=>o.ids.length).sort((p,q)=>Math.min(...p.ids.map(i=>pos[i].x))-Math.min(...q.ids.map(i=>pos[i].x)));
+const edge={};
+info.forEach(o=>{let d=1e9;const rows={};o.ids.forEach(i=>{const y=Math.round(pos[i].y);rows[y]=rows[y]===undefined?pos[i].x:Math.min(rows[y],pos[i].x);});
+Object.keys(rows).forEach(y=>{if(edge[y]!==undefined)d=Math.min(d,rows[y]-(edge[y]+GG));});
+if(d>0&&d<1e9){o.ids.forEach(i=>pos[i].x-=d);o.ns.forEach(N=>{N.ul-=d;});}
+o.ids.forEach(i=>{const y=Math.round(pos[i].y);edge[y]=edge[y]===undefined?pos[i].x+W:Math.max(edge[y],pos[i].x+W);});});}}
+
+{if(!pm){
+// 1) kartu yang posisinya dikunci urutan saudara (grup anak >=2) tidak digeser
+const lock=new Set();nodes.forEach(N=>{if(!N.placed)return;(N.vis||[]).forEach(g=>{if(g.ents.length>=2)g.ents.forEach(e=>e.n.cl.forEach(c=>c.mem.forEach(m=>lock.add(m))));});});
+const BIAS=1;
+const kg={};nodes.forEach(M=>{(M.vis||[]).forEach(g=>g.ents.forEach(e=>{kg[e.c]=g;}));});
+const married=e=>e.n.cl.some(c=>c.mem.some(m=>m!==e.c&&kg[m]&&kg[m]!==kg[e.c]));
+// 2) kumpulkan klaster (pasangan) per baris
+const items=[];nodes.forEach(N=>{if(!N.placed||N.stack)return;(N.cl||[]).forEach(c=>{const mem=c.mem.filter(i=>pos[i]);if(!mem.length)return;
+const gs=(N.vis||[]).filter(g=>g.c===c&&g.ents.length),ents=gs.flatMap(g=>g.ents).filter(e=>pos[e.c]);
+const l=Math.min(...mem.map(i=>pos[i].x)),r=Math.max(...mem.map(i=>pos[i].x))+W;
+const fixed=mem.some(i=>lock.has(i))||!!N.by;
+const hold={own:ents};const tf=()=>{if(!ents.length||fixed)return null;const own=ents.filter(e=>!married(e));hold.own=own.length?own:ents;span=a=>(Math.min(...a.map(e=>pos[e.c].x))+Math.max(...a.map(e=>pos[e.c].x))+W)/2,mid=span(ents);return own.length&&own.length<ents.length?(1-BIAS)*mid+BIAS*span(own):mid;};
+items.push({N,c,mem,gs,l,r,w:r-l,fixed,tf,hold,key:pos[mem[0]].row+'/'+Math.round(pos[mem[0]].dy||0)});});});
+// 3) dari baris paling bawah ke atas: tiap klaster dekat anaknya, tidak menabrak tetangga
+const rowsDesc=[...new Set(items.map(o=>o.key))].sort((a,b)=>parseFloat(b)-parseFloat(a));
+rowsDesc.forEach(k=>{const row=items.filter(o=>o.key===k).sort((a,b)=>a.l-b.l);
+row.forEach(o=>{o.l=Math.min(...o.mem.map(i=>pos[i].x));o.r=Math.max(...o.mem.map(i=>pos[i].x))+W;});
+let prevR=-1e9;
+row.forEach((o,ix)=>{let nl=o.l;o.target=o.tf();
+if(!o.fixed&&o.target!=null){nl=Math.round(o.target-o.w/2);
+let need=o.w,hi=1e9;for(let q=ix+1;q<row.length;q++){if(row[q].fixed){hi=row[q].l-GG-need;break;}need+=row[q].w+GG;}
+nl=Math.max(nl,prevR+GG);nl=Math.min(nl,hi);if(nl<prevR+GG)nl=Math.max(o.l,prevR+GG);}
+else nl=o.fixed?o.l:Math.max(o.l,prevR+GG);
+if(!o.fixed&&o.target!=null){const ownIds=new Set(o.hold.own.flatMap(e=>e.n.cl.flatMap(c=>c.mem)));
+const blk=Object.keys(pos).filter(i=>pos[i].row===o.N.row+1&&!ownIds.has(i));
+const clear=l=>!blk.some(i=>pos[i].x<l+o.w+20&&pos[i].x+W>l-20);
+let need2=o.w,hi2=1e9;for(let q=ix+1;q<row.length;q++){if(row[q].fixed){hi2=row[q].l-GG-need2;break;}need2+=row[q].w+GG;}
+if(!clear(nl)){for(let k=8;k<=1200;k+=8){if(nl+k<=hi2&&clear(nl+k)){nl+=k;break;}if(nl-k>=prevR+GG&&clear(nl-k)){nl-=k;break;}}}}
+if(!o.fixed&&o.target!=null){let best=null;o.gs.forEach(g=>{const a=o.N.ul+g.ax+(nl-o.l),ks=g.ents.filter(e=>pos[e.c]).map(e=>pos[e.c].x+W/2);if(!ks.length)return;const dls=ks.map(k=>k-a).sort((p,q)=>Math.abs(p)-Math.abs(q));const dl=dls[0];if(Math.abs(dl)>0.5&&Math.abs(dl)<40)best=dl;});
+if(best!==null){const nl2=nl+Math.round(best);const ownIds2=new Set(o.hold.own.flatMap(e=>e.n.cl.flatMap(c=>c.mem)));const blk2=Object.keys(pos).filter(i=>pos[i].row===o.N.row+1&&!ownIds2.has(i));
+let need3=o.w,hi3=1e9;for(let q=ix+1;q<row.length;q++){if(row[q].fixed){hi3=row[q].l-GG-need3;break;}need3+=row[q].w+GG;}
+if(nl2>=prevR+GG&&nl2<=hi3&&!blk2.some(i=>pos[i].x<nl2+o.w+4&&pos[i].x+W>nl2-4))nl=nl2;}}
+const d=nl-o.l;if(d){o.mem.forEach(i=>pos[i].x+=d);o.gs.forEach(g=>g.ax+=d);}
+o.l=nl;o.r=nl+o.w;prevR=o.r;});});
+const mn=Math.min(...Object.keys(pos).map(i=>pos[i].x));if(mn<pad){const d=pad-mn;Object.keys(pos).forEach(i=>pos[i].x+=d);nodes.forEach(N=>{if(N.placed)N.ul+=d;});}}}
+{if(!pm){
+const kids=new Map();nodes.forEach(N=>{if(N.placed&&N.by){if(!kids.has(N.by))kids.set(N.by,[]);kids.get(N.by).push(N);}});
+const sub=n=>{const out=[n],q=[n];while(q.length){const m=q.pop();(kids.get(m)||[]).forEach(c=>{out.push(c);q.push(c);});}return out;};
+const moveSub=(n,dx)=>moveNs(sub(n),dx);const moveNs=(ns,dx)=>{const ids=new Set(ns.flatMap(M=>M.cl.flatMap(c=>c.mem)).filter(i=>pos[i]));
+const ok=[...ids].every(i=>Object.keys(pos).every(o=>ids.has(o)||Math.abs(pos[o].y-pos[i].y)>1||(pos[i].x+dx+W+20<=pos[o].x||pos[i].x+dx>=pos[o].x+W+20)));
+if(!ok)return false;ids.forEach(i=>pos[i].x+=dx);ns.forEach(M=>{M.ul+=dx;});return true;};
+nodes.forEach(N=>{if(!N.placed||!N.stack||!N.cols)return;(N.vis||[]).forEach((g,gi)=>{const col=N.cols[gi];if(!col)return;const dl=(N.ul+g.ax)-(N.ul+col.sx);
+if(Math.abs(dl)>0.5&&Math.abs(dl)<40){const ns=g.ents.map(e=>e.n).filter(n=>n.by===N);if(ns.length&&moveNs(ns.flatMap(sub),Math.round(dl)))col.sx+=Math.round(dl);}});});
+nodes.forEach(N=>{if(!N.placed||N.stack)return;(N.vis||[]).forEach(g=>{const a0=N.ul+g.ax;
+g.ents.filter(e=>pos[e.c]&&e.n.by===N).forEach(e=>{const a=N.ul+g.ax,dl=a-(pos[e.c].x+W/2);
+if(Math.abs(dl)>0.5&&Math.abs(dl)<40)moveSub(e.n,Math.round(dl));});});});}}
+{const it=[];nodes.forEach(N=>{if(!N.placed||N.stack||pm)return;const vis=N.vis||[];vis.forEach((g,gi)=>{if(!g.ents.length||!pos[g.c.main])return;g.lane=0;
+const xs=[N.ul+g.ax,...g.ents.filter(e=>pos[e.c]).map(e=>pos[e.c].x+W/2)].filter(Number.isFinite);if(!xs.length)return;
+it.push({g,y0:pos[g.c.main].rowY+H+60+(vis.length-1-gi)*GS,l:Math.min(...xs),r:Math.max(...xs)});});});
+it.sort((p,q)=>p.y0-q.y0||p.l-q.l);const used=[];
+it.forEach(o=>{for(let k=0;k<4;k++){const y=o.y0+k*GS;if(!used.some(u=>Math.abs(u.y-y)<1&&Math.min(u.r,o.r)-Math.max(u.l,o.l)>-12)){used.push({y,l:o.l,r:o.r});o.g.lane=k;return;}}});}
+
 // area saudara dan sepupu: warna zebra per baris, tanpa tulisan. Anak asuh berada di luar area saudara.
 const uids=n=>n.cl.flatMap(c=>c.mem);
 const box=list=>{let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;list.forEach(i=>{const q=pos[i];x1=Math.min(x1,q.x);y1=Math.min(y1,q.y);x2=Math.max(x2,q.x+W);y2=Math.max(y2,q.y+q.h);});return{x1,y1,x2,y2,id:[...list].sort()[0]};};
@@ -434,11 +536,14 @@ if(false&&wk.length>=2){const gk=uniq(wk.flatMap(n=>n.vis.flatMap(g=>g.ents.map(
 });
 const cov=new Set();nodes.forEach(N=>(N.vis||[]).forEach(g=>{const es=g.ents.filter(e=>!e.asuh);if(es.length>=2||(es.length&&N.vis.length>1))es.forEach(e=>cov.add(e.n));}));
 nodes.forEach(N=>{if(!N.placed)return;N.cl.forEach(c=>{if(c.main===f){const ids=[...c.mem.filter(i=>i[0]!=='?'),...(N.vis||[]).filter(g=>g.c===c).flatMap(g=>g.ents.filter(e=>!e.asuh).flatMap(e=>e.n.cl.flatMap(q=>q.main===e.c?q.mem.filter(i=>i[0]!=='?'):[])))];if(ids.length>1)areas.push({k:0,row:N.row,...box(ids)});}else if(!pm&&lin.has(c.main)&&!cov.has(N))areas.push({k:3,row:N.row,...box(c.mem.filter(i=>i[0]!=='?'))});});});
-if(!shp){const far=CFX.filter(o=>!o.rel&&pos[o.k]&&pos[o.pm]&&Math.abs(pos[o.k].x-pos[o.pm].x)>W*8).flatMap(o=>[o.key,o.key.split('|').reverse().join('|')]);if(far.length)return layout0(new Set([...SHD,...far]),PD);}
+if(!shp){const jumps=o=>{const sg=[];nodes.forEach(N=>{if(!N.placed||N.stack)return;const vis=N.vis||[];vis.forEach((g,gi)=>{if(!pos[g.c.main])return;const rowY=pos[g.c.main].rowY,ax=N.ul+g.ax,ay=rowY+g.ay,yb=rowY+H+60+(vis.length-1-gi)*GS+(g.lane||0)*GS,id=N.row+'/'+gi+'/'+g.c.main,ks=g.ents.filter(e=>pos[e.c]);sg.push({id,v:[ax,ay,yb]});const xs=[ax,...ks.map(e=>pos[e.c].x+W/2)];sg.push({id,h:[yb,Math.min(...xs),Math.max(...xs)]});ks.forEach(e=>sg.push({id,v:[pos[e.c].x+W/2,yb,pos[e.c].y],k:e.c,g}));});});
+const me=sg.find(s=>s.k===o.k&&s.g&&s.g.c.main===o.pm);if(!me)return 0;const gy=me.v[1],cxk=me.v[0],ax2=(sg.find(s=>s.id===me.id&&s.v&&!s.k)||{v:[cxk]}).v[0];const hit=new Set();
+sg.forEach(s=>{if(s.id===me.id)return;if(s.v&&gy>s.v[1]+1&&gy<s.v[2]-1&&s.v[0]>Math.min(ax2,cxk)+1&&s.v[0]<Math.max(ax2,cxk)-1)hit.add(s.id);if(s.h&&s.h[0]>gy+1&&s.h[0]<me.v[2]-1&&cxk>s.h[1]+1&&cxk<s.h[2]-1)hit.add(s.id);});return hit.size;};
+const far=CFX.filter(o=>!o.rel&&pos[o.k]&&pos[o.pm]&&jumps(o)>2).flatMap(o=>[o.key,o.key.split('|').reverse().join('|')]);if(far.length)return layout0(new Set([...SHD,...far]),PD);}
 return{pos,nodes,roots,gm,areas,cw:Math.max(...ids.map(i=>pos[i].x))+W+pad,ch:Math.max(...ids.map(i=>pos[i].rowY))+H+pad+(hs?44:0),W,H,V,GS,PI,pm,lvl,frow:pos[f].row};
 }
-const sub=p=>p.ghost?'':p.u?'belum diketahui':(p.w||p.dd)?(p.ap?'±':'')+(p.y||'?')+' – '+(p.wa?'±':'')+(p.w||'?'):(p.ap?'±':'')+(p.y||'tahun ?');
-const dshort=(y,mo,da)=>y?(da?+da+' ':'')+(mo?(S.lang==='en'?MSE:MSI)[+mo]+' ':'')+y:'—';
+const sub=p=>p.ghost?'':p.u?'belum diketahui':(p.w||p.dd)?(p.ap?'±':'')+(p.y||'?')+' – '+(p.w?(p.wa?'±':'')+p.w:'🪦'):(p.ap?'±':'')+(p.y||'tahun ?');
+const dshort=(y,mo,da)=>(y||mo||da)?((da?+da+' ':'')+(mo?(S.lang==='en'?MSE:MSI)[+mo]+' ':'')+(y||'')).trim():'—';
 // tanggal tanpa bulan tidak bisa disimpan (server hanya mengenal tahun, bulan+tahun, atau tanggal lengkap): peringatkan
 const dwarn=(y,mo,da)=>y&&da&&!mo?'<div class="warn" role="alert"><span>⚠ Tanggal tidak akan tersimpan dan tidak akan tampil karena bulan belum dipilih. Yang tersimpan hanya tahun.</span></div>':'';
 const MID=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'],MEN=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -455,14 +560,14 @@ const hold=h=>h==='f'?S.form:h==='sf'?S.sf:h==='rel'?(S.form&&S.form.rel):(h.sli
 function dfield(h,k,R,label){const K=WK(k),key=h+':'+k,o=S.wo===key;return `<label>${label}</label><button class="df${o?' on':''}" style="width:100%;flex:none" data-act="dopen" data-id="${key}" aria-expanded="${o}" aria-label="${label}">${dshort(R[K.y],R[K.m],R[K.d])}<span aria-hidden="true">▾</span></button>${o?wheels(R,k,key.split(':')[0]):''}`;}
 // roda tahun: awalnya kelipatan 10 dengan panah ▸; ▸ mengganti ke daftar tahun penuh yang bebas digulir
 function wheels(f,k,h){const K=WK(k),y=f[K.y]||'',mo=f[K.m]||'',da=f[K.d]||'',wide=!!f[K.w],yl=wide?YRS:DEC,ml=['',...Array.from({length:12},(_,i)=>pad2(i+1))],dl=['',...Array.from({length:dIn(y,mo)},(_,i)=>pad2(i+1))],mn=S.lang==='en'?MEN:MID;
-const col=(c,list,val,lab,dim)=>`<div class="wh${dim?' dim':''}" data-h="${h}" data-k="${k}" data-c="${c}" data-i="${Math.max(0,list.indexOf(val))}" role="listbox" aria-label="${lab}">${list.map(v=>`<div class="wi" data-v="${v}">${c==='m'?(v?mn[+v-1]:'—'):c==='d'?(v?+v:'—'):(v||'—')}${c==='y'&&!wide&&v?`<button class="wa" data-act="yexp" data-h="${h}" data-k="${k}" data-id="${v}" aria-label="Pilih tahun satuan">▸</button>`:''}</div>`).join('')}</div>`;
-return `<div class="wg">${col('d',dl,da,'Tanggal',!y||!mo)}${col('m',ml,mo,'Bulan',!y)}${col('y',yl,y,'Tahun',false)}<div class="wb" aria-hidden="true"></div></div>`;}
+const col=(c,list,val,lab,dim)=>`<div class="wh${dim?' dim':''}" data-h="${h}" data-k="${k}" data-c="${c}" data-i="${Math.max(0,list.indexOf(val))+list.length}" data-n="${list.length}" role="listbox" aria-label="${lab}">${[...list,...list,...list].map(v=>`<div class="wi" data-v="${v}">${c==='m'?(v?mn[+v-1]:'—'):c==='d'?(v?+v:'—'):(v||'—')}${c==='y'&&!wide&&v?`<button class="wa" data-act="yexp" data-h="${h}" data-k="${k}" data-id="${v}" aria-label="Pilih tahun satuan">▸</button>`:''}</div>`).join('')}</div>`;
+return `<div class="wg">${col('d',dl,da,'Tanggal',false)}${col('m',ml,mo,'Bulan',false)}<div class="yc"><button class="yf" data-act="yopen" data-h="${h}" data-k="${k}" aria-label="Ketik tahun">${y||'Ketuk'}</button></div><div class="wb" aria-hidden="true"></div></div>`;}
 // efek tabung: makin jauh dari garis tengah makin pudar dan kecil
 function wfx(el){const c=el.scrollTop/WI,k=el.children,a=Math.max(0,Math.floor(c)-3),b=Math.min(k.length-1,Math.ceil(c)+3);for(let i=a;i<=b;i++){const d=Math.abs(i-c);k[i].style.opacity=Math.max(.15,1-.36*d).toFixed(2);k[i].style.transform='scale('+Math.max(.72,1-.07*d).toFixed(2)+')';}}
 document.addEventListener('change',e=>{const t=e.target,f=S.form;if(!f||!t)return;if(t.classList&&t.classList.contains('pes')){const[ty,sl]=t.dataset.pe.split('|');f.par[ty][sl==='A'?'sA':'sI']=t.value;rerender();}else if(t.id==='p2s'){f.p2=t.value;f.p2x=true;rerender();}});
 document.addEventListener('scroll',e=>{const el=e.target;if(!el||!el.classList||!el.classList.contains('wh'))return;wfx(el);clearTimeout(el._t);el._t=setTimeout(()=>wchg(el),90);},true);
 document.addEventListener('wheel',e=>{const el=e.target.closest&&e.target.closest('.wh');if(!el||el.classList.contains('dim'))return;e.preventDefault();const now=Date.now();if(now-(el._gt||0)<80)return;const n=el.children.length,b=el._g!=null&&now-el._gt<400?el._g:Math.round(el.scrollTop/WI),g=Math.max(0,Math.min(n-1,b+(e.deltaY>0?1:-1)));el._g=g;el._gt=now;el.scrollTo({top:g*WI,behavior:'smooth'});},{passive:false});
-function wchg(el){const R=hold(el.dataset.h);if(!R||!el.isConnected)return;const K=WK(el.dataset.k),c=el.dataset.c,n=el.children.length,i=Math.max(0,Math.min(n-1,Math.round(el.scrollTop/WI))),v=el.children[i].dataset.v,key=K[c];if((R[key]||'')===v)return;
+function wchg(el){const R=hold(el.dataset.h);if(!R||!el.isConnected)return;const K=WK(el.dataset.k),c=el.dataset.c,n=el.children.length,i=Math.max(0,Math.min(n-1,Math.round(el.scrollTop/WI))),v=el.children[i].dataset.v,key=K[c],L=+el.dataset.n;if(L&&(i<L||i>=2*L)){el.style.scrollSnapType='none';el.scrollTop+=(i<L?L:-L)*WI;wfx(el);setTimeout(()=>{el.style.scrollSnapType='';},40);}if((R[key]||'')===v)return;
 const sg=()=>[!!R[K.y],!!R[K.m],dIn(R[K.y],R[K.m])].join(),b=sg();
 R[key]=v;if(c==='y'&&!v){R[K.m]='';R[K.d]='';}if(c==='m'&&!v)R[K.d]='';
 const dm=dIn(R[K.y],R[K.m]);if(R[K.d]&&+R[K.d]>dm)R[K.d]=pad2(dm);
@@ -470,6 +575,22 @@ const fld=document.querySelector('#sh [data-act=dopen][data-id="'+el.dataset.h+'
 if(sg()!==b)rerender();}
 // kolom yang belum boleh digeser: beri tahu apa yang harus diisi dulu
 document.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.closest('.wh.dim');if(!el)return;const R=hold(el.dataset.h);if(!R)return;const wg=el.closest('.wg');if(!wg)return;let n=wg.querySelector('.wtip');if(!n){n=document.createElement('div');n.className='wtip';n.setAttribute('role','status');wg.appendChild(n);}n.textContent=!R[WK(el.dataset.k).y]?'Isi tahun dulu':'Isi bulan dulu';clearTimeout(n._t);n._t=setTimeout(()=>n.remove(),2200);},true);
+// ===== tanda seru kuning bila anak lebih tua dari orang tuanya =====
+const oddAge=f=>{const y=+f.year;if(!y)return false;const py=id=>{const p=S.people[id];return p&&+p.y?+p.y:0},ps=[],cs=[];
+if(f.k==='child'){ps.push(py(f.of));if(f.p2&&S.people[f.p2])ps.push(py(f.p2));}
+else if(f.k==='parent')cs.push(py(f.of));
+else if(f.k==='edit'){S.par.filter(l=>l.c===f.of).forEach(l=>ps.push(py(l.p)));S.par.filter(l=>l.p===f.of).forEach(l=>cs.push(py(l.c)));}
+return ps.some(p=>p&&y<p)||cs.some(c=>c&&y>c);};
+// ===== tahun diketik (4 angka), papan angka keluar saat Tahun diketuk =====
+const CURY=new Date().getFullYear(),yv=v=>/^\d{4}$/.test(v)&&+v>=1800&&+v<=CURY;
+function yOpen(h,k){const K=WK(k),R=hold(h);if(!R)return;S.yo={h,k,v:String(R[K.y]||''),fresh:true};yRender();}
+function yRender(){let o=$('#yo');if(!o){o=document.createElement('div');o.id='yo';$('#app').appendChild(o);}const v=S.yo.v,pad=matchMedia('(pointer:coarse)').matches?'':`<div class="kpd">${'123456789'.split('').map(d=>`<button data-act="ykey" data-id="${d}">${d}</button>`).join('')}<span></span><button data-act="ykey" data-id="0">0</button><button data-act="ykey" data-id="b" aria-label="Hapus">⌫</button></div>`;
+o.innerHTML=`<div class="yb" data-act="yx"></div><div class="yc2" role="dialog" aria-label="Ketik tahun"><div class="t">Tahun</div><div class="ydg" data-act="yfocus">${[0,1,2,3].map(i=>`<div class="ydc">${''}</div>`).join('')}</div><input id="yin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="Tahun, 4 angka" value="${v}"><div class="m ym"></div>${pad}<button class="b" style="width:100%" data-act="ydone">Selesai</button></div>`;yUp();const i=$('#yin');if(i){i.focus();i.select();}}
+function yUp(){const v=S.yo.v;document.querySelectorAll('#yo .ydc').forEach((e,i)=>{e.textContent=v[i]||'';e.classList.toggle('on',i===v.length);});const m=$('#yo .ym');if(m)m.textContent=v.length===4&&!yv(v)?'Tahun 1800 sampai '+CURY:'Ketik 4 angka';const i=$('#yin');if(i&&i.value!==v)i.value=v;}
+function yClose(){const o=$('#yo');if(o)o.remove();S.yo=null;}
+function yDone(){const y=S.yo;if(!y)return;if(y.v&&!yv(y.v)){yUp();return;}const K=WK(y.k),R=hold(y.h);if(R)R[K.y]=y.v;yClose();rerender();}
+document.addEventListener('input',e=>{if(e.target.id==='yin'&&S.yo){S.yo.fresh=false;S.yo.v=e.target.value.replace(/\D/g,'').slice(0,4);yUp();}});
+document.addEventListener('keydown',e=>{if(e.target.id==='yin'&&e.key==='Enter'){e.preventDefault();yDone();}});
 function rerender(){const sh=$('#sh'),st=sh.scrollTop;sync();sheet();sh.scrollTop=st;}
 // orang tua: pasangan berurutan (sekarang dulu, lalu mantan), pilihan orang tua lainnya
 const desc=id=>{const s=new Set(),q=[id];while(q.length){const x=q.shift();chOf(x).forEach(c=>{if(!s.has(c)){s.add(c);q.push(c);}});}return s;};
@@ -510,7 +631,7 @@ if(t==='cerai')cd+=`<span class="lc" style="left:${chx}px;top:${chy}px">✕ Cera
 });});});
 // garis ke anak: satu garis bagi per pasangan, tiap tingkat berjarak cukup untuk tombol lipat
 nodes.forEach(N=>{if(!N.placed)return;const vis=N.vis;
-vis.forEach((g,gi)=>{const rowY=pos[g.c.main].rowY,ax=N.ul+g.ax,ay=rowY+g.ay,yb=rowY+H+60+(vis.length-1-gi)*GS,mem=[g.c.main,rid(g.key)].filter(Boolean);
+vis.forEach((g,gi)=>{const rowY=pos[g.c.main].rowY,ax=N.ul+g.ax,ay=rowY+g.ay,yb=rowY+H+60+(vis.length-1-gi)*GS+(g.lane||0)*GS,mem=[g.c.main,rid(g.key)].filter(Boolean);
 if(N.stack){const col=N.cols[gi],sx=N.ul+col.sx,lastN=g.ents[g.ents.length-1].n,lastY=pos[lastN.cl[0].main].rowY+H/2;
 sv+=`<path d="M${ax} ${ay}V${yb}H${sx}V${lastY}"/>`;
 g.ents.forEach(e=>{const cy=pos[e.n.cl[0].main].rowY+H/2,lf=Math.min(...e.n.cl[0].mem.map(i=>pos[i].x));sv+=`<path d="M${sx} ${cy}H${lf}"${sa(lt(e.c,mem))}/>`;if((isOn(e.c)&&isOn(g.c.main))||S.sel===e.c||S.sel===g.c.main)hl+=`<path d="M${ax} ${ay}V${yb}H${sx}V${cy}H${lf}"/>`;});
@@ -519,7 +640,7 @@ const xs=[ax,...g.ents.map(e=>cx(e.c))];
 sv+=`<path d="M${ax} ${ay}V${yb}M${Math.min(...xs)} ${yb}H${Math.max(...xs)}"/>`;
 g.ents.forEach(e=>{sv+=`<path d="M${cx(e.c)} ${yb}V${pos[e.c].y}"${sa(lt(e.c,mem))}/>`;if((isOn(e.c)&&isOn(g.c.main))||S.sel===e.c||S.sel===g.c.main)hl+=`<path d="M${ax} ${ay}V${yb}H${cx(e.c)}V${pos[e.c].y}"/>`;});}
 if(ML[g.c.main+'|'+g.key]&&isOn(g.c.main)&&g.ents.some(e=>isOn(e.c)))hl+=`<path d="${ML[g.c.main+'|'+g.key]}"/>`;
-cd+=g.rest>0?(()=>{const t='▸ '+g.rest+' anak lain',w=Math.max(88,t.length*6.6+24);return `<button class="col" data-act="col" data-id="g:${g.c.main}|${g.key}" style="left:${ax-w/2}px;top:${yb-16}px;width:${w}px">${t}</button>`;})():`<button class="tg" data-act="col" data-id="g:${g.c.main}|${g.key}" aria-label="Lipat anak" style="left:${ax}px;top:${yb}px">−</button>`;
+cd+=g.rest>0?(()=>{const t='▸ '+g.rest+' anak lain',w=Math.max(88,t.length*6.6+24);return `<button class="col" data-act="col" data-id="g:${g.c.main}|${g.key}" style="left:${ax-w/2}px;top:${yb-16}px;width:${w}px">${t}</button>`;})():`<button class="tg" data-act="col" data-id="g:${g.c.main}|${g.key}" aria-label="Lipat anak" style="left:${ax}px;top:${rowY+H+16}px">−</button>`;
 });
 N.cl.forEach(c=>{const q=pos[c.main];
 if(c.opened)cd+=`<button class="tg2" data-act="col" data-id="u:${c.main}" aria-label="Sembunyikan pasangan dan anak" style="left:${q.x+W-2}px;top:${q.y+2}px">−</button>`;
@@ -542,11 +663,11 @@ let top='';if(S.sel&&!pm){const own=S.par.find(l=>l.c===S.sel&&l.p===id),kid=S.p
 if(isA)top='Acuan';else if(pth2){const d=lvl[id]-lvl[S.anchor];top=d<0?`${-d} gen. di atas`:d>0?`${d} gen. di bawah`:'Segenerasi';}
 const cl=['card',id===S.focus&&'f',p.pend&&'p',p.u&&'u',(p.ghost||p.shadow)&&'gh',id===S.sel&&'sel',isA&&'ank',pth2&&'pth',S.hint&&S.hint.has(id)&&'hint'].filter(Boolean).join(' ');
 const sb=p.ghost?null:si(id),tg=[rl&&id!==S.focus&&(TG[rl.t]||rl.t),ptag[id]].filter(Boolean).join(', ');
-cd+=`<button class="${cl}" data-act="${p.shadow?'jump':'sel'}" data-id="${p.shadow||id}" data-k="${id}" style="left:${q.x}px;top:${q.y}px;width:${W}px;height:${q.h}px"><span>${esc(p.n)}</span><small>${p.ghost?'':p.g==='L'?'<b class="sx m" aria-label="Laki-laki">♂</b> ':p.g==='P'?'<b class="sx f" aria-label="Perempuan">♀</b> ':''}${p.shadow?'↗ kartu asli':p.pend?'Menunggu':csub(p,id)}</small>${sb?`<em class="no" title="Anak ke-${sb.n} dari ${sb.N}">${sb.n}</em>`:''}${top?`<em class="tag">${top}</em>`:''}${tg?`<em class="tag bt"${FARP[id]?` data-act="jump" data-id="${FARP[id]}"`:''}>${tg}${FARP[id]?' ↗':''}</em>`:''}</button>`;});
+cd+=`<button class="${cl}" data-act="${p.shadow?'jump':'sel'}" data-id="${p.shadow||id}" data-k="${id}" style="left:${q.x}px;top:${q.y}px;width:${W}px;height:${q.h}px"><span>${esc(p.n)}</span><small>${p.ghost?'':p.g==='L'?'<b class="sx m" aria-label="Laki-laki">♂</b> ':p.g==='P'?'<b class="sx f" aria-label="Perempuan">♀</b> ':''}${p.shadow?'↗ kartu asli':csub(p,id)}</small>${sb?`<em class="no" title="Anak ke-${sb.n} dari ${sb.N}">${sb.n}</em>`:''}${top?`<em class="tag">${top}</em>`:''}${p.pend&&!tg&&!p.shadow?'<em class="tag bt pnd">Menunggu</em>':''}${tg?`<em class="tag bt"${FARP[id]?` data-act="jump" data-id="${FARP[id]}"`:''}>${tg}${FARP[id]?' ↗':''}</em>`:''}</button>`;});
 sv=hop(sv,sv);hl=hop(hl,sv);
 const stg=$('#stage');stg.style.cssText=`width:${L.cw}px;height:${L.ch}px;transform:translate(${S.x}px,${S.y}px) scale(${S.z});transform-origin:0 0`;
 stg.innerHTML=bd+`<svg width="${L.cw}" height="${L.ch}" aria-hidden="true">${sv}<g class="hl">${hl}</g></svg>`+cd;
-const lg=$('#lg2');if(lg){lg.className=pm?'lg2 o':'lg2';if(pm)lg.innerHTML=`Acuan: <b>${esc(P(S.anchor).n)}</b><br><span class="sw ank"></span>Acuan<span class="sw pth"></span>Jalur<span class="sw f"></span>Fokus`;}
+const lg=$('#lg2');if(lg){lg.className=pm?'lg2 o':'lg2';if(pm)lg.innerHTML=`Acuan: <b>${esc(P(S.anchor).n)}</b><br><span class="sw ank"></span>Acuan<span class="sw pth"></span>Jalur<span class="sw f"></span>Fokus`+routeBox();}
 const pb=$('#pb');if(pb){pb.setAttribute('aria-pressed',String(pm));pb.style.display=S.focus===S.anchor?'none':'';}
 const mb=$('#meb');if(mb)mb.style.display=(!S.me||!P(S.me)||S.focus===S.me)?'none':'';
 return L;
@@ -589,7 +710,7 @@ function shPh(){const p=P(S.sel);return `<div class="rw"><div class="t">Orang tu
 function shPerson(){const id=S.sel,p=P(id),o=S.role==='owner',v=S.role==='viewer',sb=sibInfo(id),pm=p.pend&&S.pmap[id],gh=!!pm,gm=gh&&pm.mine;
 const st=p.pend?'Menunggu persetujuan':p.u?'Belum diketahui':p.c?'Sudah dikonfirmasi keluarga':'Belum diverifikasi';
 return `<div class="rw"><div class="rw" style="justify-content:flex-start;gap:10px"><div class="av" aria-hidden="true">${esc(String(p.n||'?')[0])}</div><div><div class="t">${esc(p.n)}</div><div class="m">Lahir ${p.u?'?':fdate(p.y,p.bd,p.ap)}${(p.w||p.dd)?' · Wafat '+fdate(p.w,p.wd,p.wa):''} · ${st} · ${p.g==='L'?'Laki-laki':p.g==='P'?'Perempuan':'jenis kelamin belum diisi'}</div></div></div><button class="x" data-act="close" aria-label="Tutup">✕</button></div>
-${sb?`<div class="m"><b>Anak ke-${sb.n} dari ${sb.N}</b> (urut tahun lahir)</div>`:''}${p.sn?`<div class="m"><b>Sumber:</b> ${esc(p.sn)}</div>`:''}<div class="m"><b>Orang tua:</b> ${plist(id)}${famHtml(id)}</div>
+${sb?`<div class="m"><b>Anak ke-${sb.n} dari ${sb.N}</b> (urut tahun lahir)</div>`:''}${p.sn?`<div class="m"><b>Sumber:</b> ${esc(p.sn)}</div>`:''}${parRows(id)}${famHtml(id)}
 ${p.ph&&!v&&!gh?'<button class="b" data-act="edit">Isi identitas</button>':''}<div class="g2"><button class="b" data-act="focus">Jadikan fokus</button><button class="b o2" data-act="anchor">Jadikan acuan</button></div>
 ${gh?'':v?'<button class="b o2" data-act="trace">Telusuri hubungan</button>':`<div class="g2"><button class="b o2" data-act="edit">${o?'Ubah data':'Ajukan perubahan'}</button><button class="b o2" data-act="trace">Telusuri hubungan</button></div>`}
 ${v||(gh&&!gm)?'':`<div class="h">Tambah relasi</div>
@@ -609,7 +730,7 @@ ${f.k==='parent'||f.k==='child'?`<label>Jenis hubungan</label><div class="cr">${
 ${c2?`<label for="p2s">Orang tua lainnya</label><select id="p2s">${popts(f.p2||'',f.of,new Set([f.of]))}</select>`:''}
 ${open?`
 <label>Jenis kelamin (opsional)</label><div class="cr">${[['L','<b class="sx m" aria-hidden="true">♂</b> Laki-laki'],['P','<b class="sx f" aria-hidden="true">♀</b> Perempuan'],['','Tidak diisi']].map(([v,l])=>`<button class="ch${(f.g||'')===v?' on':''}" data-act="gd" data-id="${v}" aria-pressed="${(f.g||'')===v}"${gDis(f,v)?' disabled':''}>${l}</button>`).join('')}</div><div class="m">Hanya dipakai untuk urutan pasangan di pohon.</div>
-<label>Tahun lahir (opsional)</label><div class="rw" style="gap:8px"><button class="df${S.wo==='f:b'?' on':''}" data-act="dopen" data-id="f:b" aria-expanded="${S.wo==='f:b'}" aria-label="Tahun lahir">${dshort(f.year,f.bmo,f.bda)}<span aria-hidden="true">▾</span></button><button class="pl${f.ap?' on':''}" data-act="apb" aria-pressed="${!!f.ap}"${f.year?'':' disabled'}>${f.ap?'<span aria-hidden="true">✓ </span>':''}Perkiraan</button><button class="pl${f.dd?' on':''}" data-act="dd" aria-pressed="${!!f.dd}">${f.dd?'<span aria-hidden="true">✓ </span>':''}Wafat</button></div>${S.wo==='f:b'?wheels(f,'b','f'):''}${dwarn(f.year,f.bmo,f.bda)}
+<label>Tahun lahir (opsional)</label><div class="rw" style="gap:8px"><button class="df${S.wo==='f:b'?' on':''}" data-act="dopen" data-id="f:b" aria-expanded="${S.wo==='f:b'}" aria-label="Tahun lahir">${dshort(f.year,f.bmo,f.bda)}<span aria-hidden="true">▾</span></button>${oddAge(f)?'<span class="odd" role="img" aria-label="Ada yang janggal: anak lebih tua dari orang tuanya" title="Ada yang janggal">!</span>':''}<button class="pl${f.ap?' on':''}" data-act="apb" aria-pressed="${!!f.ap}"${f.year?'':' disabled'}>${f.ap?'<span aria-hidden="true">✓ </span>':''}Perkiraan</button><button class="pl${f.dd?' on':''}" data-act="dd" aria-pressed="${!!f.dd}">${f.dd?'<span aria-hidden="true">✓ </span>':''}Wafat</button></div>${oddAge(f)?'<div class="m odn">Ada yang janggal: anak lebih tua dari orang tuanya. Periksa lagi.</div>':''}${S.wo==='f:b'?wheels(f,'b','f'):''}${dwarn(f.year,f.bmo,f.bda)}
 ${f.dd?`<label>Tahun wafat</label><div class="rw" style="gap:8px"><button class="df${S.wo==='f:w'?' on':''}" data-act="dopen" data-id="f:w" aria-expanded="${S.wo==='f:w'}" aria-label="Tahun wafat">${dshort(f.dyear,f.wmo,f.wda)}<span aria-hidden="true">▾</span></button><button class="pl${f.wa?' on':''}" data-act="apw" aria-pressed="${!!f.wa}"${f.dyear?'':' disabled'}>${f.wa?'<span aria-hidden="true">✓ </span>':''}Perkiraan</button></div>${S.wo==='f:w'?wheels(f,'w','f'):''}${f.dd?dwarn(f.dyear,f.wmo,f.wda):''}${f.dyear?'':'<div class="m">Meninggal, tahun belum diketahui.</div>'}`:''}
 ${e?`<label>Status</label><div class="cr"><button class="ch${f.c?'':' on'}" data-act="st" data-id="0">Belum diverifikasi</button><button class="ch${f.c?' on':''}" data-act="st" data-id="1">Sudah dikonfirmasi</button></div>`:''}
 <label for="fs">Catatan sumber (opsional, maks 500 karakter)</label><textarea id="fs" maxlength="500">${esc(f.src||'')}</textarea>
@@ -685,7 +806,14 @@ return `<div class="cr">${tabs.map(([k,l,n])=>`<button class="ch${cur===k?' on':
 function shPend(){return `<div class="rw"><div class="t">Menunggu persetujuan</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div>`+plist2();}
 function shHome(){const a=S.acc;if(!a)return'';const join=S.hs==='join';return `<div class="rw"><div class="t">${join?'Gabung dengan tautan atau kode':'Buat pohon baru'}</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div>`+(join?`<div class="c"><input id="jc" value="${esc(S.jc||'')}" placeholder="Tempel tautan atau kode dari pengelola" autocomplete="off"><button class="b o2" data-act="jlook">Lanjut</button></div>
 `:`<div class="c"><label for="nt">Nama pohon</label><input id="nt" value="${esc(S.nt||'')}" placeholder="mis. Keluarga Ahmad" autocomplete="off"><label for="ns">Nama Anda (profil pertama)</label><input id="ns" value="${esc(S.ns!=null?S.ns:(a.displayName||''))}" autocomplete="off"><label>Jenis kelamin Anda (opsional)</label><div class="cr">${[['L','Laki-laki'],['P','Perempuan'],['','Tidak diisi']].map(([v,l])=>`<button class="ch${(S.cg||'')===v?' on':''}" data-act="cg" data-id="${v}" aria-pressed="${(S.cg||'')===v}">${l}</button>`).join('')}</div><button class="b" data-act="mktree">Buat pohon</button><div class="m">Satu pohon per akun. Anda otomatis jadi Owner.</div></div>`);}
-function sheet(){const sh=$('#sh');if(S.ui!==S.lu){S.wo='';S.lu=S.ui;}if(!S.ui){sh.className='';sh.innerHTML='';return;}sh.className='o';sh.innerHTML=S.ui==='person'?shPerson():S.ui==='form'?shForm():S.ui==='trace'?shTrace():S.ui==='del'?shDel():S.ui==='search'?shSearch():S.ui==='ph'?shPh():S.ui==='sp'?shSp():S.ui==='home'?shHome():S.ui==='glink'?shGlink():S.ui==='cf'?shCf():S.ui==='sw'?shSw():S.ui==='nt'?shNt():shPend();if(S.ui==='form')sh.querySelectorAll('.wh').forEach(e=>{e.scrollTop=(+e.dataset.i)*WI;wfx(e);});}
+// ===== ubah jenis hubungan dengan orang tua =====
+const PTL={biologis:'Kandung',adopsi:'Adopsi',tiri:'Tiri',wali:'Wali'};
+const parRows=id=>{const ls=S.par.filter(l=>l.c===id),can=['owner','admin','contributor'].includes(S.role);return `<div class="m" style="margin-top:6px"><b>Orang tua:</b></div>`+(ls.length?ls.map(l=>{const b=can&&l.id&&!l.pend,tg=b?'button':'div';return `<${tg} class="ex bx"${b?` data-act="pte" data-id="${l.id}"`:''}><span>${esc(P(l.p).n)}<small>${PTL[l.t]||l.t}${l.pend?' · Menunggu':''}</small></span>${b?'<b>Ubah ›</b>':''}</${tg}>`;}).join(''):'<div class="m">—</div>');};
+function shPty(){const l=S.par.find(x=>x.id===S.pe);if(!l)return'';const cur=S.pt||l.t,n=x=>S.par.filter(o=>o.c===l.c&&o.id!==l.id&&o.t===x).length,off=t=>(t==='biologis'&&n('biologis')>=2)||(t==='adopsi'&&n('adopsi')>=2);
+return `<div class="rw"><div class="t">Ubah hubungan</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div><div class="m">${esc(P(l.c).n)} dengan orang tuanya, ${esc(P(l.p).n)}</div><label>Jenis hubungan</label><div class="cr">${['biologis','adopsi','tiri','wali'].map(t=>`<button class="ch${cur===t?' on':''}" data-act="ptsel" data-id="${t}" aria-pressed="${cur===t}"${off(t)&&t!==l.t?' disabled':''}>${PTL[t]}</button>`).join('')}</div>${n('biologis')>=2?'<div class="m">Sudah ada 2 orang tua kandung, jadi Biologis tidak tersedia.</div>':''}<div class="m">Adopsi tidak tersedia kalau sudah ada 2 orang tua angkat. Orang tua kandung tetap boleh diisi.</div>${willPend('parent')?'<div class="m">Masuk daftar persetujuan Owner atau Admin.</div>':''}<div class="g2"><button class="b o2" data-act="close">Batal</button><button class="b" data-act="ptsave"${cur===l.t?' disabled':''}>${willPend('parent')?'Ajukan':'Simpan'}</button></div>`;}
+async function ptSave(){const l=S.par.find(x=>x.id===S.pe);if(!l||!S.pt||S.pt===l.t||S.busy)return;S.busy=true;try{const r=await change('parent_child',{action:'update',edge_id:l.id,relation_type:EN_T[S.pt]},null);done();sheet();await reload();tree();hdr();toast(r.pending?'Diajukan. Menunggu persetujuan.':'Hubungan diubah');}catch(x){toast(errMsg(x));}S.busy=false;}
+async function trName(){const v=($('#trn')||{}).value,r=await http('/api/trees/'+S.tid,{method:'PATCH',body:JSON.stringify({name:v})});if(r.status===200&&r.j.ok){S.tname=r.j.name;toast('Nama pohon diganti');hdr();mg();tree();}else toast(({name_required:'Nama pohon wajib diisi',name_too_long:'Nama pohon maksimal 100 karakter',forbidden:'Hanya Owner yang bisa mengganti nama pohon'})[r.j.code]||errMsg({code:r.j.code}));}
+function sheet(){const sh=$('#sh');if(S.ui!==S.lu){S.wo='';S.lu=S.ui;}if(!S.ui){sh.className='';sh.innerHTML='';return;}sh.className='o';sh.innerHTML=S.ui==='person'?shPerson():S.ui==='form'?shForm():S.ui==='trace'?shTrace():S.ui==='del'?shDel():S.ui==='search'?shSearch():S.ui==='ph'?shPh():S.ui==='sp'?shSp():S.ui==='home'?shHome():S.ui==='glink'?shGlink():S.ui==='cf'?shCf():S.ui==='sw'?shSw():S.ui==='nt'?shNt():S.ui==='pty'?shPty():shPend();if(S.ui==='form')sh.querySelectorAll('.wh').forEach(e=>{e.scrollTop=(+e.dataset.i)*WI;wfx(e);});}
 const SSL={menikah:'Menikah',cerai:'Cerai',tidak:'Status belum diketahui'},spLbl=x=>SSL[x.t||'menikah']+(x.y?' · nikah '+fdate(x.y,x.yd,false):'')+(x.ya?' · cerai '+fdate(x.ya,x.yad,false):'');
 function syncSp(){const f=S.sf;if(!f)return;const a=$('#sy'),b=$('#sa');if(a)f.y=a.value.trim();if(b)f.ya=b.value.trim();}
 function shSp(){const f=S.sf,r=f.rec;return `<div class="rw"><div class="t">Hubungan pasangan</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div><div class="m"><b>${esc(P(r.a).n)}</b> dan <b>${esc(P(r.b).n)}</b></div><label>Status hubungan</label><div class="cr">${[['menikah','Menikah'],['cerai','Cerai'],['tidak','Tidak diketahui']].map(([v,l])=>`<button class="ch${f.t===v?' on':''}" data-act="sst" data-id="${v}" aria-pressed="${f.t===v}">${l}</button>`).join('')}</div>${dfield('sf','n',f,'Tahun nikah (opsional)')}${f.t==='cerai'?dfield('sf','c',f,'Tahun cerai (opsional)'):''}${f.warn?`<div class="warn"><b>Periksa dulu:</b> Tahun cerai sebelum tahun nikah.<div class="g2"><button class="b" data-act="spok">Tetap simpan</button><button class="b o2" data-act="spnw">Perbaiki</button></div></div>`:''}<div class="m">${S.role==='contributor'?'Masuk daftar persetujuan Owner atau Admin lain.':'Langsung tersimpan.'}</div><div class="g2"><button class="b" data-act="spsave">${S.role==='contributor'?'Ajukan':'Simpan'}</button><button class="b o2" data-act="back">Batal</button></div>`;}
@@ -721,7 +849,7 @@ const post=(path,body)=>http(path,{method:'POST',body:JSON.stringify(body)});
 async function change(kind,after,target){const r=await post('/api/trees/'+S.tid+'/changes',{kind,targetPersonId:target||null,after});if(!r.j.ok)throw{code:r.j.code||'error'};if(r.status===202||r.j.status==='pending'){r.j.pending=true;r.j.personId=r.j.newPersonId;S.lastPending=true;}return r.j;}
 function adopt(j){
 S.people={};S.par=[];S.sp=[];
-j.people.forEach(p=>{S.people[p.id]={n:p.name,y:p.birth.year!=null?String(p.birth.year):'',ap:p.birth.precision==='approx',w:p.death.year!=null?String(p.death.year):'',c:p.confirmation==='confirmed'?1:0,g:p.gender==='male'?'L':p.gender==='female'?'P':'',u:p.isPlaceholder?1:0,ph:p.isPlaceholder?1:0,bd:mdate(p.birth),wd:mdate(p.death),sn:p.sourceNote||''};});
+j.people.forEach(p=>{S.people[p.id]={n:p.name,y:p.birth.year!=null?String(p.birth.year):'',ap:p.birth.precision==='approx',w:p.death.year!=null?String(p.death.year):'',c:p.confirmation==='confirmed'?1:0,g:p.gender==='male'?'L':p.gender==='female'?'P':'',u:p.isPlaceholder?1:0,ph:p.isPlaceholder?1:0,dd:p.deceased?1:0,bd:mdate(p.birth),wd:mdate(p.death),sn:p.sourceNote||''};});
 j.parentChild.forEach(e=>S.par.push({id:e.id,c:e.child,p:e.parent,t:ID_T[e.type]||'biologis'}));
 j.partnerships.forEach(s=>{const o={id:s.id,a:s.a,b:s.b,t:s.status==='unknown'?'tidak':s.status==='divorced'||s.status==='separated'?'cerai':'menikah'};if(s.startYear!=null)o.y=String(s.startYear);if(o.t==='cerai'&&s.endYear!=null)o.ya=String(s.endYear);S.sp.push(o);});
 S.role=j.role;S.boot=j.bootstrap;S.me=j.me;S.tid=j.tree.id;S.tname=j.tree.name;}
@@ -730,7 +858,7 @@ async function reload(){const r=await http('/api/trees/'+S.tid);if(r.status!==20
 async function loadSv(){S.sv=[];if(S.role!=='viewer'){try{const r=await http('/api/trees/'+S.tid+'/proposals');if(r.status===200&&Array.isArray(r.j.proposals))S.sv=r.j.proposals;}catch(x){}}ghosts();}
 function ghosts(){S.pmap={};const pend=S.sv.filter(p=>p.status==='pending');
 pend.forEach(p=>{const a=p.after||{},np=a.new_person||(p.kind==='person_create'?a:null);if(!p.newPersonId||!np||(a.action&&a.action!=='create'))return;
-const ph=np.is_placeholder?1:0;S.people[p.newPersonId]={n:np.display_name||'?',y:np.birth_date&&np.birth_precision!=='unknown'?String(np.birth_date).slice(0,4):'',ap:np.birth_precision==='approx',bd:(np.birth_precision==='full'||np.birth_precision==='year')&&/^\d{4}-\d{2}(-\d{2})?$/.test(np.birth_date||'')?np.birth_date:'',g:np.gender==='male'?'L':np.gender==='female'?'P':'',pend:1,u:ph,ph};S.pmap[p.newPersonId]=p;});
+const ph=np.is_placeholder?1:0;S.people[p.newPersonId]={n:np.display_name||'?',y:np.birth_date&&np.birth_precision!=='unknown'?String(np.birth_date).slice(0,4):'',ap:np.birth_precision==='approx',bd:(np.birth_precision==='full'||np.birth_precision==='year')&&/^\d{4}-\d{2}(-\d{2})?$/.test(np.birth_date||'')?np.birth_date:'',g:np.gender==='male'?'L':np.gender==='female'?'P':'',pend:1,u:ph,ph,dd:np.is_deceased?1:0};S.pmap[p.newPersonId]=p;});
 pend.forEach(p=>{const a=p.after||{},n=p.newPersonId;if(a.action&&a.action!=='create')return;
 if(p.kind==='parent_child'){const c=a.child_id||n,q=a.parent_id||n;if(c&&q&&c!==q&&S.people[c]&&S.people[q])S.par.push({c,p:q,t:ID_T[a.relation_type]||'biologis',pend:true});}
 else if(p.kind==='partnership'){const x=a.person_a||n,y=a.person_b||n;if(x&&y&&x!==y&&S.people[x]&&S.people[y]&&!lnk(x,y)){const o={a:x,b:y,t:a.status==='divorced'?'cerai':a.status==='unknown'?'tidak':'menikah',pend:true};if(a.start_year!=null)o.y=String(a.start_year);S.sp.push(o);}}});}
@@ -918,7 +1046,7 @@ finally{S.busy=false;}}
 function personFields(f){const o={display_name:f.name};if(f.g==='L')o.gender='male';else if(f.g==='P')o.gender='female';
 const y=(f.year||'').trim(),w=(f.dyear||'').trim();
 if(y){const b=dtv(y,f.bmo,f.bda,f.ap);o.birth_date=b;o.birth_precision=dtp(b,f.ap);}
-if(w){const d=f.dd?dtv(w,f.wmo,f.wda,false):w;o.death_date=d;o.death_precision=dtp(d,false);}return o;}
+if(w){const d=f.dd?dtv(w,f.wmo,f.wda,false):w;o.death_date=d;o.death_precision=dtp(d,false);}if(f.dd&&!w)o.is_deceased=true;return o;}
 async function findDup(f){const y=(f.year||'').trim();
 const r=await http('/api/trees/'+S.tid+'/duplicates?name='+encodeURIComponent(f.name)+(yearOk(y)?'&birth_year='+y:''));
 const c=(r.j.candidates||[]).find(x=>S.people[x.id]);return r.status===200&&c?c.id:null;}
@@ -952,6 +1080,7 @@ const y=(f.year||'').trim(),by=dtv(y,f.bmo,f.bda,f.ap),ob=p.bd||(p.y||''),fb=by.
 if(by!==ob||(!fb&&y&&!!f.ap!==!!p.ap)){if(y){a.birth_date=by;a.birth_precision=dtp(by,f.ap);}else{a.birth_date=null;a.birth_precision='unknown';}}
 const w=(f.dyear||'').trim(),wy=f.dd?dtv(w,f.wmo,f.wda,false):w,ow=p.wd||(p.w||'');
 if(wy!==ow){if(w){a.death_date=wy;a.death_precision=dtp(wy,false);}else{a.death_date=null;a.death_precision='unknown';}}
+if(f.dd&&!w&&!p.dd)a.is_deceased=true;else if(!f.dd&&p.dd)a.is_deceased=false;
 if(!!f.c!==!!p.c)a.confirmation=f.c?'confirmed':'unverified';
 // "Isi identitas": mengganti nama placeholder lewat person_edit; server melepas penanda placeholder sendiri.
 const sn=(f.src||'').trim();if(sn!==(p.sn||''))a.source_note=sn||null;
@@ -1027,7 +1156,7 @@ const acc=(k,ti,body,chip)=>`<details class="ac" name="mn" data-k="${k}"${S.mo==
 const GUESTH=`<div class="c"><div class="m">Untuk keluarga yang tidak punya akun Google. Link hanya bisa dipakai satu kali, di satu HP.</div><label for="gn">Nama orangnya</label><input id="gn" value="${esc(S.gn||'')}" maxlength="100" autocomplete="off"><div class="cr">${[['viewer','Viewer (hanya lihat)'],['contributor','Contributor (mengajukan)']].map(([v,l])=>`<button class="ch${(S.gr||'viewer')===v?' on':''}" data-act="gr" data-id="${v}" aria-pressed="${(S.gr||'viewer')===v}">${l}</button>`).join('')}</div><button class="b" data-act="gmake">Buat link</button>${S.glink?`<div class="warn"><b>Link untuk ${esc(S.glink.name)}</b> (hanya tampil sekarang)<input id="gl" readonly value="${esc(S.glink.url)}"><button class="b" data-act="gshare">Kirim / salin</button></div>`:''}</div>`,CODEH=`<div class="c"><div class="m">${act?'Tautan aktif. Siapa pun yang memegangnya bisa mengajukan bergabung, tetapi tetap Anda yang menyetujui dan memilih perannya.':'Belum ada tautan aktif.'}</div>${S.code?`<input id="lk" readonly value="${esc(linkOf())}"><div class="g2"><button class="b" data-act="copylink">Salin tautan</button><button class="b o2" data-act="sharelink">Bagikan</button></div><div class="m">Tautan hanya ditampilkan sekarang. Kalau hilang, buat tautan baru (yang lama otomatis mati).</div>`:''}<button class="b o2" data-act="mkcode">${act?'Buat tautan baru (yang lama mati)':'Buat tautan'}</button>${act?'<button class="b o2" data-act="rvcode">Cabut tautan</button>':''}</div>`,UIH=`<div class="c"><div class="rw"><label for="tsr">Ukuran teks</label><b id="tsv">${ts}%</b></div><div class="tsr"><button class="ch" data-act="tsd" data-id="-5" aria-label="Perkecil teks">−</button><input id="tsr" type="range" min="90" max="190" step="5" value="${ts}"><button class="ch" data-act="tsd" data-id="5" aria-label="Perbesar teks">+</button></div><label>Bahasa</label><div class="cr">${[['id','Indonesia'],['en','English']].map(([v,l])=>`<button class="ch${S.lang===v?' on':''}" data-act="lang" data-id="${v}" aria-pressed="${S.lang===v}">${l}</button>`).join('')}</div>${TAPSET()}</div>`,iv=S.iv||'google';
 const INVH_=`<div class="cr"><button class="ch${iv==='google'?' on':''}" data-act="ivt" data-id="google" aria-pressed="${iv==='google'}">Punya akun Google</button><button class="ch${iv==='email'?' on':''}" data-act="ivt" data-id="email" aria-pressed="${iv==='email'}">Tanpa email</button></div>`+(iv==='google'?CODEH:GUESTH);
 const INVH=S.role==='owner'?INVH_:GUESTH;
-const TREEH=`<div class="m">${esc(S.tname||'')} · ${ROLE[S.role]||''}</div><button class="b o2" data-act="export">Ekspor JSON</button><div class="m">Bukan backup penuh: email, usulan, dan audit tidak ikut.</div>`;
+const TREEH=`<div class="m">${esc(S.tname||'')} · ${ROLE[S.role]||''}</div>${S.role==='owner'?`<label for="trn">Nama pohon</label><input id="trn" value="${esc(S.tname||'')}" maxlength="100" autocomplete="off"><button class="b" data-act="trename">Simpan nama</button>`:'<div class="m">Hanya Owner yang bisa mengganti nama pohon.</div>'}<button class="b o2" data-act="export">Ekspor JSON</button><div class="m">Bukan backup penuh: email, usulan, dan audit tidak ikut.</div>`;
 $('#mn').innerHTML=SWB()+hd('Menu')+`<div class="c"><div class="rw"><div><b>${a?esc(a.email):'Belum masuk'}</b>${S.tid?`<div class="m">${ROLE[S.role]||''} · ${esc(S.tname||'')}</div>`:''}</div>${a?'<button class="ch" data-act="logout">Keluar</button>':''}</div></div>`
 +(S.tid&&isMgr()?acc('inv','Undang orang',INVH):'')
 +(S.tid&&['owner','admin'].includes(S.role)?acc('tree','Pohon dan ekspor',TREEH):'')
@@ -1130,6 +1259,7 @@ case'me':S.focus=S.me;S.path=false;S.tog.clear();S.hint=null;S.up=0;S.z=.9;done(
 case'loc':{const q=S.sv.find(r=>r.id===id);if(!q)break;const at=atOf(q);if(!at.length)break;S.path=false;S.tog.clear();S.focus=at[0];S.hint=new Set(at);tab('pohon');clearTimeout(hT);hT=setTimeout(()=>{S.hint=null;tree();},8000);toast('Posisi ditandai kuning di pohon');break;}
 case'path':{if(S.path){S.path=false;S.tog.clear();}else if(S.focus===S.anchor){toast('Fokus sama dengan acuan');break;}else if(!pathInfo(S.focus,S.anchor)){toast('Tidak ada jalur keturunan. Pakai Telusuri hubungan.');break;}else{S.path=true;S.tog.clear();}ctr(tree());break;}
 case'anchor':S.anchor=S.sel;if(S.path&&(S.focus===S.anchor||!pathInfo(S.focus,S.anchor))){S.path=false;toast('Acuan diganti, jalur dimatikan');}else toast('Acuan diganti');done();ctr(tree());sheet();break;
+case'route':{const R=pathRoutes(S.focus,S.anchor);S.route=routePick(R,Math.min(S.route||0,R.length-1),+el.dataset.i,el.dataset.o);ctr(tree());break;}
 case'tshow':{const fr=S.sel,to=S.tr;if(!to)break;if(!pathInfo(fr,to)){toast('Jalur lewat pasangan, belum bisa digambar di pohon');break;}S.focus=fr;S.anchor=to;S.path=true;S.tog.clear();done();ctr(tree());sheet();break;}
 case'fs':{const v=!S.fs;try{if(v&&document.documentElement.requestFullscreen){const r=document.documentElement.requestFullscreen();if(r&&r.catch)r.catch(()=>{});}else if(!v&&document.fullscreenElement)document.exitFullscreen();}catch(x){}setFs(v);break;}
 case'ket':{const o=$('#ktp').classList.toggle('o');$('#ktb').setAttribute('aria-pressed',String(o));break;}
@@ -1143,6 +1273,15 @@ case'mktree':mkTree();break;
 case'cg':S.cg=id;hdr();sheet();break;
 case'logout':logout();break;
 case'export':exportJson();break;
+case'pte':S.pe=id;S.pt=null;S.ui='pty';sheet();break;
+case'ptsel':S.pt=id;sheet();break;
+case'ptsave':ptSave();break;
+case'trename':trName();break;
+case'yopen':yOpen(el.dataset.h,el.dataset.k);break;
+case'yx':yClose();break;
+case'ydone':yDone();break;
+case'yfocus':{const i=$('#yin');if(i)i.focus();break;}
+case'ykey':if(S.yo){if(S.yo.fresh){S.yo.v='';S.yo.fresh=false;}S.yo.v=id==='b'?S.yo.v.slice(0,-1):(S.yo.v+id).slice(0,4);yUp();}break;
 case'jlook':{const c=parseCode(S.jc);if(!c){toast('Tempel tautan atau kode dari pengelola');break;}lookupJoin(c).then(ok=>{if(ok){S.jc='';done();sheet();}hdr();});break;}
 case'jsend':sendJoin();break;
 case'jcancel':S.jn=null;lsSet(JK,null);hdr();break;
