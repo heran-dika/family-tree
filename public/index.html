@@ -204,6 +204,12 @@ html[data-tap="1"] .sl{display:none}
 .kpd{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}.kpd button{min-height:44px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:600 18px Inter,system-ui,sans-serif}
 .odd{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#F5B800;color:#1f4172;font-weight:800;flex:none}
 .odn{color:#7a5a00}
+.hl.rt0{stroke:var(--acc)}.hl.rt1{stroke:#0a7c6e}.hl.rt2{stroke:#b45309;stroke-dasharray:12 7}
+.card.pth.r0{border-color:var(--acc);background:#dfe7f6}.card.pth.r1{border-color:#0a7c6e;background:#dff3ef}.card.pth.r2{border-color:#b45309;background:#fdebd0}
+.lg2 .rs0{border-color:var(--acc)}.lg2 .rs1{border-color:#0a7c6e}.lg2 .rs2{border-color:#b45309;border-style:dashed}
+@keyframes rtp{50%{opacity:.35}}@keyframes rtb{0%,100%{box-shadow:0 0 0 0 rgba(245,184,0,.95)}50%{box-shadow:0 0 0 7px rgba(245,184,0,0)}}
+#stage svg .hl.act{animation:rtp 1.2s ease-in-out infinite}.card.pth.act{animation:rtb 1.2s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){#stage svg .hl.act,.card.pth.act{animation:none}}
 </style>
 </head>
 <body>
@@ -314,11 +320,12 @@ const dx=dn(x),da=dn(a);let best=1e9;Object.keys(dx).forEach(c=>{if(c in da)best
 const ups=(src,c,lim)=>{const out=[],rec=(y,path)=>{if(out.length>=60)return;if(y===c){out.push(path.slice());return;}if(path.length-1>=lim)return;for(const p of pp(y)){if(path.includes(p))continue;path.push(p);rec(p,path);path.pop();}};rec(src,[src]);return out;};
 const res=[];Object.keys(dx).forEach(c=>{if(!(c in da)||dx[c]+da[c]>best+SLACK)return;ups(x,c,dx[c]+SLACK).forEach(A=>{ups(a,c,da[c]+SLACK).forEach(B=>{const L=A.length+B.length-2;if(L>best+SLACK)return;if(A.slice(0,-1).some(p=>B.includes(p)))return;res.push({apex:c,A,B,len:L,on:new Set([...A,...B])});});});});
 res.sort((p,q)=>p.len-q.len);const lineal=res.some(r=>r.apex===x||r.apex===a);if(lineal)for(let i=res.length;i--;)if(res[i].apex!==x&&res[i].apex!==a)res.splice(i,1);const out=[];res.forEach(r=>{const k=r.A.slice(0,-1).join()+'|'+r.B.slice(0,-1).join();if(out.some(o=>o.k===k&&(spOf(o.apex).includes(r.apex)||spOf(r.apex).includes(o.apex))))return;if(out.length<CAP){r.k=k;out.push(r);}});return out;}
-function pathInfo(x,a,k){const r=pathRoutes(x,a);if(!r.length)return null;if(k===undefined&&S.rtKey!==x+'|'+a){S.rtKey=x+'|'+a;S.route=0;}const i=Math.min(k===undefined?(S.route||0):k,r.length-1);return{apex:r[i].apex,on:r[i].on,n:r.length,k:i};}
+function pathInfo(x,a,k){const R=pathRoutes(x,a);if(!R.length)return null;if(k===undefined&&S.rtKey!==x+'|'+a){S.rtKey=x+'|'+a;S.route=0;}const i=Math.min(k===undefined?(S.route||0):k,R.length-1);let ix=[0,1,2].filter(q=>q<R.length);if(!ix.includes(i))ix[ix.length-1]=i;ix.sort((p,q)=>p-q);const rs=ix.map(q=>({k:q,on:R[q].on,apex:R[q].apex,len:R[q].len}));return{apex:R[i].apex,apexes:[...new Set(rs.map(r=>r.apex))],on:new Set(rs.flatMap(r=>[...r.on])),act:R[i].on,rs,n:R.length,k:i};}
 const rtSeq=r=>[...r.A,...r.B.slice(0,-1).reverse()];
 function routeForks(R,k){const sq=rtSeq(R[k]),rows=[];for(let i=0;i<sq.length-1;i++){const pre=sq.slice(0,i+1),c=R.filter(q=>{const t=rtSeq(q);return pre.every((n,j)=>t[j]===n);}),opts=[...new Set(c.map(q=>rtSeq(q)[i+1]).filter(Boolean))];if(opts.length>1)rows.push({i,at:sq[i],opts,cur:sq[i+1]});}return rows;}
 function routePick(R,k,i,opt){const sq=rtSeq(R[k]),pre=sq.slice(0,i+1),sc=q=>{const t=rtSeq(q);let m=0;for(let j=i+2;j<Math.min(t.length,sq.length);j++)if(t[j]===sq[j])m++;return m;};const c=R.map((q,x)=>({q,x})).filter(o=>{const t=rtSeq(o.q);return pre.every((n,j)=>t[j]===n)&&t[i+1]===opt;}).sort((p,q)=>sc(q.q)-sc(p.q)||p.q.len-q.q.len);return c.length?c[0].x:k;}
 const sh3=n=>String(n).split(' ').slice(0,3).join(' ');
+function routeLeg(){const PI=S.path&&S.anchor?pathInfo(S.focus,S.anchor):null;if(!PI||PI.n<2)return'';return'<div class=\"rtl\">'+PI.n+' rute'+(PI.n>3?', ditampilkan 3 terdekat':'')+'</div>'+PI.rs.map((r,t)=>`<button class=\"b o2 rt rs${t}${r.k===PI.k?' on':''}\" data-act=\"routesel\" data-k=\"${r.k}\">Rute ${t+1} · ${r.len} langkah</button>`).join('');}
 function routeBox(){const R=pathRoutes(S.focus,S.anchor);if(R.length<2)return'';const k=Math.min(S.route||0,R.length-1),fk=routeForks(R,k);if(!fk.length)return'';return'<div class="rts">'+fk.map(f=>`<div class="rtl">Di ${esc(sh3(P(f.at).n))}, lewat</div>`+f.opts.map(o=>`<button class="b o2 rt${o===f.cur?' on':''}" data-act="route" data-i="${f.i}" data-o="${o}">${esc(sh3(P(o).n))}</button>`).join('')).join('')+'</div>';}
 
 // garis tambahan orang tua non-kandung: titik awal dan apakah terlalu jauh untuk digambar
@@ -412,7 +419,7 @@ N.pill=N.cl.some(c=>!c.open?(c.real.length||c.kids.length):N.groups.some(g=>g.c=
 return N;};
 const mainOf=set=>set.slice().sort((a,b)=>spOf(b).length-spOf(a).length||rk(a)-rk(b))[0];
 const build=()=>{owner={};lvl={};nodes=[];hs=0;CFX.length=0;Object.keys(gm).forEach(k=>delete gm[k]);
-if(pm)return[mk([PI.apex],rkr(PI.apex,0),false)];
+if(pm)return PI.apexes.map(a=>mk([a],rkr(a,0),false));
 if(!tops.length)return[mk([f],0,false)];
 const rows=[];tops.forEach(t=>{if(!rows.includes(t.row))rows.push(t.row);});
 rows.sort((a,b)=>a-b);return rows.map(row=>{const ms=uniq(tops.filter(t=>t.row===row).map(t=>mainOf(t.set))).filter(m=>!owner[m]);return ms.length?mk(ms,row,false):null;}).filter(Boolean);};
@@ -609,7 +616,7 @@ function tree(){
 if(!S.tid)return null;
 if(S.focus&&S.acc&&P(S.focus)&&!P(S.focus).shadow)lsSet(lastKey(S.tid),S.focus);
 BT=new Set(bdays(0).map(x=>x.id));
-const L=layout(),{pos,nodes,roots,areas,W,H,V,GS,PI,pm,lvl,frow}=L;let sv='',hl='',cd='',bd='';
+const L=layout(),{pos,nodes,roots,areas,W,H,V,GS,PI,pm,lvl,frow}=L;let sv='',hl='',cd='',bd='';const hlr=[0,1,2].map(()=>'');const hr=(d,a,b,f)=>{let u=false;if(pm)PI.rs.forEach((r,t)=>{if(r.on.has(a)&&r.on.has(b)){hlr[t]+=d;u=true;}});if(!u&&(f||isOn(a)&&isOn(b)))hl+=d;};
 const SP=16,LV=22,cx=i=>pos[i].x+W/2,isOn=i=>pm&&PI.on.has(i),SIc={},si=id=>id in SIc?SIc[id]:(SIc[id]=sibInfo(id));
 const PAT={adopsi:'10 5',tiri:'2 5',wali:'10 4 2 4'};let LN2=0;const ML={},FARP={};
 const sa=l=>(l&&PAT[l.t]?` stroke-dasharray="${PAT[l.t]}"${l.t==='tiri'?' stroke-linecap="round"':''}`:'')+(l&&l.pend?' class="pd"':'');
@@ -634,12 +641,12 @@ nodes.forEach(N=>{if(!N.placed)return;const vis=N.vis;
 vis.forEach((g,gi)=>{const rowY=pos[g.c.main].rowY,ax=N.ul+g.ax,ay=rowY+g.ay,yb=rowY+H+60+(vis.length-1-gi)*GS+(g.lane||0)*GS,mem=[g.c.main,rid(g.key)].filter(Boolean);
 if(N.stack){const col=N.cols[gi],sx=N.ul+col.sx,lastN=g.ents[g.ents.length-1].n,lastY=pos[lastN.cl[0].main].rowY+H/2;
 sv+=`<path d="M${ax} ${ay}V${yb}H${sx}V${lastY}"/>`;
-g.ents.forEach(e=>{const cy=pos[e.n.cl[0].main].rowY+H/2,lf=Math.min(...e.n.cl[0].mem.map(i=>pos[i].x));sv+=`<path d="M${sx} ${cy}H${lf}"${sa(lt(e.c,mem))}/>`;if((isOn(e.c)&&isOn(g.c.main))||S.sel===e.c||S.sel===g.c.main)hl+=`<path d="M${ax} ${ay}V${yb}H${sx}V${cy}H${lf}"/>`;});
+g.ents.forEach(e=>{const cy=pos[e.n.cl[0].main].rowY+H/2,lf=Math.min(...e.n.cl[0].mem.map(i=>pos[i].x));sv+=`<path d="M${sx} ${cy}H${lf}"${sa(lt(e.c,mem))}/>`;hr(`<path d="M${ax} ${ay}V${yb}H${sx}V${cy}H${lf}"/>`,e.c,g.c.main,S.sel===e.c||S.sel===g.c.main);});
 }else{
 const xs=[ax,...g.ents.map(e=>cx(e.c))];
 sv+=`<path d="M${ax} ${ay}V${yb}M${Math.min(...xs)} ${yb}H${Math.max(...xs)}"/>`;
-g.ents.forEach(e=>{sv+=`<path d="M${cx(e.c)} ${yb}V${pos[e.c].y}"${sa(lt(e.c,mem))}/>`;if((isOn(e.c)&&isOn(g.c.main))||S.sel===e.c||S.sel===g.c.main)hl+=`<path d="M${ax} ${ay}V${yb}H${cx(e.c)}V${pos[e.c].y}"/>`;});}
-if(ML[g.c.main+'|'+g.key]&&isOn(g.c.main)&&g.ents.some(e=>isOn(e.c)))hl+=`<path d="${ML[g.c.main+'|'+g.key]}"/>`;
+g.ents.forEach(e=>{sv+=`<path d="M${cx(e.c)} ${yb}V${pos[e.c].y}"${sa(lt(e.c,mem))}/>`;hr(`<path d="M${ax} ${ay}V${yb}H${cx(e.c)}V${pos[e.c].y}"/>`,e.c,g.c.main,S.sel===e.c||S.sel===g.c.main);});}
+if(ML[g.c.main+'|'+g.key]&&pm)PI.rs.forEach((r,t)=>{if(r.on.has(g.c.main)&&g.ents.some(e=>r.on.has(e.c)))hlr[t]+=`<path d="${ML[g.c.main+'|'+g.key]}"/>`;});
 cd+=g.rest>0?(()=>{const t='▸ '+g.rest+' anak lain',w=Math.max(88,t.length*6.6+24);return `<button class="col" data-act="col" data-id="g:${g.c.main}|${g.key}" style="left:${ax-w/2}px;top:${yb-16}px;width:${w}px">${t}</button>`;})():`<button class="tg" data-act="col" data-id="g:${g.c.main}|${g.key}" aria-label="Lipat anak" style="left:${ax}px;top:${rowY+H+16}px">−</button>`;
 });
 N.cl.forEach(c=>{const q=pos[c.main];
@@ -657,17 +664,17 @@ sv+=`<path d="M${ax} ${ay}V${yc}H${xc}V${q.y}" stroke-dasharray="${PAT[t]||'6 4'
 if(!pm){roots.forEach(r=>r.cl.forEach(c=>{c.mem.filter(i=>i[0]!=='?'&&pp(i).length).forEach(i=>{const q=pos[i];cd+=`<button class="col" data-act="up" data-id="1" data-for="${i}" aria-label="Tambah leluhur" style="left:${cx(i)-52}px;top:${q.y-44}px;width:104px">▴ leluhur</button>`;});}));
 if(S.up>0){const r0=-(1+S.up),ms=Object.keys(pos).filter(i=>i[0]!=='?'&&pos[i].row===r0&&pp(i).length);(ms.length?ms:[null]).forEach(i=>{cd+=`<button class="col" data-act="up" data-id="-1" data-for="${i||''}" aria-label="Kurangi leluhur" style="left:${i?cx(i)+10:24}px;top:${i?pos[i].y-44:6}px;width:104px">▾ tutup</button>`;});}}
 const ptag={};S.par.filter(l=>l.c===S.focus&&l.t!=='biologis').forEach(l=>{ptag[l.p]={adopsi:'Ortu angkat',tiri:'Ortu tiri',wali:'Ortu wali'}[l.t];});
-Object.entries(pos).forEach(([id,q])=>{const p=P(id),rl=S.par.find(l=>l.c===id&&l.t!=='biologis'),isA=pm&&id===S.anchor,pth2=pm&&isOn(id)&&!isA;
+Object.entries(pos).forEach(([id,q])=>{const slc=i=>{if(!pm)return'';const sl=PI.rs.map((r,t)=>r.on.has(i)?t:-1).filter(t=>t>=0);return(sl.length===1?'r'+sl[0]+' ':'')+(PI.act.has(i)?'act':'');};const p=P(id),rl=S.par.find(l=>l.c===id&&l.t!=='biologis'),isA=pm&&id===S.anchor,pth2=pm&&isOn(id)&&!isA;
 const KA={biologis:'kandung',adopsi:'angkat',tiri:'tiri',wali:'asuh'},KP={biologis:'kandung',adopsi:'angkat',tiri:'tiri',wali:'wali'};
 let top='';if(S.sel&&!pm){const own=S.par.find(l=>l.c===S.sel&&l.p===id),kid=S.par.filter(l=>l.c===id&&l.p===S.sel)[0];if(id===S.sel){const ls=S.par.filter(l=>l.c===id);if(ls.length)top='Anak '+KA[(ls.find(l=>l.t!=='biologis')||ls[0]).t];}else if(kid)top='Anak '+KA[kid.t];else if(own)top='Ortu '+KP[own.t];}
 if(isA)top='Acuan';else if(pth2){const d=lvl[id]-lvl[S.anchor];top=d<0?`${-d} gen. di atas`:d>0?`${d} gen. di bawah`:'Segenerasi';}
-const cl=['card',id===S.focus&&'f',p.pend&&'p',p.u&&'u',(p.ghost||p.shadow)&&'gh',id===S.sel&&'sel',isA&&'ank',pth2&&'pth',S.hint&&S.hint.has(id)&&'hint'].filter(Boolean).join(' ');
+const cl=['card',id===S.focus&&'f',p.pend&&'p',p.u&&'u',(p.ghost||p.shadow)&&'gh',id===S.sel&&'sel',isA&&'ank',pth2&&'pth',pth2&&slc(id),S.hint&&S.hint.has(id)&&'hint'].filter(Boolean).join(' ');
 const sb=p.ghost?null:si(id),tg=[rl&&id!==S.focus&&(TG[rl.t]||rl.t),ptag[id]].filter(Boolean).join(', ');
 cd+=`<button class="${cl}" data-act="${p.shadow?'jump':'sel'}" data-id="${p.shadow||id}" data-k="${id}" style="left:${q.x}px;top:${q.y}px;width:${W}px;height:${q.h}px"><span>${esc(p.n)}</span><small>${p.ghost?'':p.g==='L'?'<b class="sx m" aria-label="Laki-laki">♂</b> ':p.g==='P'?'<b class="sx f" aria-label="Perempuan">♀</b> ':''}${p.shadow?'↗ kartu asli':csub(p,id)}</small>${sb?`<em class="no" title="Anak ke-${sb.n} dari ${sb.N}">${sb.n}</em>`:''}${top?`<em class="tag">${top}</em>`:''}${p.pend&&!tg&&!p.shadow?'<em class="tag bt pnd">Menunggu</em>':''}${tg?`<em class="tag bt"${FARP[id]?` data-act="jump" data-id="${FARP[id]}"`:''}>${tg}${FARP[id]?' ↗':''}</em>`:''}</button>`;});
-sv=hop(sv,sv);hl=hop(hl,sv);
+sv=hop(sv,sv);hl=hop(hl,sv);const hlg=hlr.map((q,t)=>q?`<g class="hl rt${t}${pm&&PI.rs[t]&&PI.rs[t].k===PI.k?' act':''}">${hop(q,sv)}</g>`:'').join('');
 const stg=$('#stage');stg.style.cssText=`width:${L.cw}px;height:${L.ch}px;transform:translate(${S.x}px,${S.y}px) scale(${S.z});transform-origin:0 0`;
-stg.innerHTML=bd+`<svg width="${L.cw}" height="${L.ch}" aria-hidden="true">${sv}<g class="hl">${hl}</g></svg>`+cd;
-const lg=$('#lg2');if(lg){lg.className=pm?'lg2 o':'lg2';if(pm)lg.innerHTML=`Acuan: <b>${esc(P(S.anchor).n)}</b><br><span class="sw ank"></span>Acuan<span class="sw pth"></span>Jalur<span class="sw f"></span>Fokus`+routeBox();}
+stg.innerHTML=bd+`<svg width="${L.cw}" height="${L.ch}" aria-hidden="true">${sv}<g class="hl">${hl}</g>${hlg}</svg>`+cd;
+const lg=$('#lg2');if(lg){lg.className=pm?'lg2 o':'lg2';if(pm)lg.innerHTML=`Acuan: <b>${esc(P(S.anchor).n)}</b><br><span class="sw ank"></span>Acuan<span class="sw pth"></span>Jalur<span class="sw f"></span>Fokus`+routeLeg()+routeBox();}
 const pb=$('#pb');if(pb){pb.setAttribute('aria-pressed',String(pm));pb.style.display=S.focus===S.anchor?'none':'';}
 const mb=$('#meb');if(mb)mb.style.display=(!S.me||!P(S.me)||S.focus===S.me)?'none':'';
 return L;
@@ -1259,6 +1266,7 @@ case'me':S.focus=S.me;S.path=false;S.tog.clear();S.hint=null;S.up=0;S.z=.9;done(
 case'loc':{const q=S.sv.find(r=>r.id===id);if(!q)break;const at=atOf(q);if(!at.length)break;S.path=false;S.tog.clear();S.focus=at[0];S.hint=new Set(at);tab('pohon');clearTimeout(hT);hT=setTimeout(()=>{S.hint=null;tree();},8000);toast('Posisi ditandai kuning di pohon');break;}
 case'path':{if(S.path){S.path=false;S.tog.clear();}else if(S.focus===S.anchor){toast('Fokus sama dengan acuan');break;}else if(!pathInfo(S.focus,S.anchor)){toast('Tidak ada jalur keturunan. Pakai Telusuri hubungan.');break;}else{S.path=true;S.tog.clear();}ctr(tree());break;}
 case'anchor':S.anchor=S.sel;if(S.path&&(S.focus===S.anchor||!pathInfo(S.focus,S.anchor))){S.path=false;toast('Acuan diganti, jalur dimatikan');}else toast('Acuan diganti');done();ctr(tree());sheet();break;
+case'routesel':{S.route=+el.dataset.k;ctr(tree());break;}
 case'route':{const R=pathRoutes(S.focus,S.anchor);S.route=routePick(R,Math.min(S.route||0,R.length-1),+el.dataset.i,el.dataset.o);ctr(tree());break;}
 case'tshow':{const fr=S.sel,to=S.tr;if(!to)break;if(!pathInfo(fr,to)){toast('Jalur lewat pasangan, belum bisa digambar di pohon');break;}S.focus=fr;S.anchor=to;S.path=true;S.tog.clear();done();ctr(tree());sheet();break;}
 case'fs':{const v=!S.fs;try{if(v&&document.documentElement.requestFullscreen){const r=document.documentElement.requestFullscreen();if(r&&r.catch)r.catch(()=>{});}else if(!v&&document.fullscreenElement)document.exitFullscreen();}catch(x){}setFs(v);break;}
