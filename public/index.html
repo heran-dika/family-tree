@@ -345,7 +345,7 @@ if(ord.length!==G.length)return null;
 const R={};ord.forEach(x=>{let r=0;inn[x].forEach(p=>{if(R[p]+1>r)r=R[p]+1;});R[x]=r;});
 const lf={};ord.forEach(x=>lf[x]=!out[x].length);const oo=x=>out[x].filter(c=>!lf[c]);
 for(let it=0;it<4;it++){
-for(let i=ord.length-1;i>=0;i--){const x=ord[i];if(lf[x])continue;const o=oo(x);if(o.length&&o.length>=inn[x].length){const m=Math.min(...o.map(c=>R[c]))-1;if(m>R[x])R[x]=m;}}
+for(let i=ord.length-1;i>=0;i--){const x=ord[i];if(lf[x])continue;const o=oo(x);if(o.length&&o.length>=inn[x].length&&!inn[x].some(p=>new Set(out[p]).size>1)){const m=Math.min(...o.map(c=>R[c]))-1;if(m>R[x])R[x]=m;}}
 for(let i=0;i<ord.length;i++){const x=ord[i];if(lf[x])continue;if(inn[x].length>oo(x).length){const m=Math.max(...inn[x].map(p=>R[p]))+1;if(m<R[x])R[x]=m;}}}
 ord.forEach(x=>{if(lf[x]&&inn[x].length)R[x]=Math.max(...inn[x].map(p=>R[p]))+1;});
 const res={};Object.keys(S.people).forEach(i=>res[i]=R[fd(i)]);return res;}
@@ -451,8 +451,8 @@ nodes.filter(N=>N.placed&&!N.stack&&N.seq&&N.seq.length).sort((p,q)=>q.row-p.row
 const ch=[];N.seq.forEach(s=>{if(s.n.by===N&&s.n.placed&&!ch.some(o=>o.n===s.n))ch.push({n:s.n,g:s.g});});
 const acc={};
 ch.forEach((o,i)=>{const ns=subN(o.n),ids=idsN(ns),rows=rowsOf(ids),ky=Math.round(pos[o.n.cl[0].main].y);
-if(i>0){let d=1e9;Object.keys(rows).forEach(y=>{if(acc[y]!==undefined){const gp=(+y===ky)?(ch[i-1].g===o.g?GP:GG):40;d=Math.min(d,rows[y][0]-(acc[y]+gp));}});
-if(d>0&&d<1e9){const set=new Set(ids);Object.keys(pos).forEach(k=>{if(set.has(k))return;ids.forEach(m=>{if(Math.abs(pos[k].y-pos[m].y)<1&&pos[k].x+W<=pos[m].x+0.5)d=Math.min(d,pos[m].x-(pos[k].x+W+24));});});
+if(i>0){let d=1e9;Object.keys(rows).forEach(y=>{Object.keys(acc).forEach(a=>{if(Math.abs(a-y)<H){const gp=(Math.abs(+y-ky)<H)?(ch[i-1].g===o.g?GP:GG):40;d=Math.min(d,rows[y][0]-(acc[a]+gp));}});});
+if(d>0&&d<1e9){const set=new Set(ids);Object.keys(pos).forEach(k=>{if(set.has(k))return;ids.forEach(m=>{if(Math.abs(pos[k].y-pos[m].y)<H&&pos[k].x+W<=pos[m].x+0.5)d=Math.min(d,pos[m].x-(pos[k].x+W+24));});});
 d=Math.floor(d);if(d>0){mvRaw(ns,-d);Object.keys(rows).forEach(y=>{rows[y]=[rows[y][0]-d,rows[y][1]-d];});}}}
 Object.keys(rows).forEach(y=>{acc[y]=acc[y]===undefined?rows[y][1]:Math.max(acc[y],rows[y][1]);});});
 if(N.by){N.cl.forEach(c=>{const kids=(N.vis||[]).filter(g=>g.c===c).flatMap(g=>g.ents).filter(e=>e.n.by===N&&pos[e.c]);if(!kids.length)return;
