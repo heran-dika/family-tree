@@ -422,6 +422,10 @@ const rows=[];tops.forEach(t=>{if(!rows.includes(t.row))rows.push(t.row);});
 rows.sort((a,b)=>a-b);return rows.map(row=>{const ms=uniq(tops.filter(t=>t.row===row).map(t=>mainOf(t.set))).filter(m=>!owner[m]);return ms.length?mk(ms,row,false):null;}).filter(Boolean);};
 let roots=build();if(CFX.some(o=>o.rel&&!SHD.has(o.key))){CFX.forEach(o=>{if(o.rel){SHD.add(o.key);SHD.add(o.key.split('|').reverse().join('|'));}});roots=build();}
 if(!owner[f]){tops.length=0;roots=build();}
+if(!pm){const rtN=n=>{let g=0;while(n&&n.by&&g++<60)n=n.by;return n;};
+for(let pass=0;pass<4;pass++){let moved=0;CFX.forEach(o=>{if(o.rel!==false)return;const nn=owner[o.k],pn=owner[o.pm];if(!nn||!pn)return;const xm=o.key.split('|')[0],x=nn.cl.find(q=>q.main===xm);if(!x)return;
+const kl=x.mem.indexOf(o.k)<x.mem.indexOf(xm),ra=rtN(pn),rb=rtN(nn);if(ra===rb)return;const ia=roots.indexOf(ra),ib=roots.indexOf(rb);if(ia<0||ib<0||(kl?ia<ib:ia>ib))return;
+roots.splice(ia,1);const j=roots.indexOf(rb);roots.splice(kl?j:j+1,0,ra);moved=1;});if(!moved)break;}}
 const meas=N=>{if(N.done)return;N.done=1;
 let x=0;N.cl.forEach((c,i)=>{c.x0=x;x+=c.uw+(i<N.cl.length-1?GG:0);});N.uw=x;
 N.groups.forEach(g=>{g.ax+=g.c.x0;g.ents.forEach(e=>meas(e.n));});
