@@ -1257,8 +1257,8 @@ case'rsend':{const t=(S.rejText||'').trim();if(!t){toast('Alasan wajib diisi');b
 case'rcancel':S.rej=null;hdr();break;
 case'okw':sync();f.okw=true;save();break;
 case'nw':f.warn=null;sheet();break;
-case'col':{const sn=snap(),pid=id.slice(2).split('|')[0],o=layout().pos[pid];if(S.tog.has(id))S.tog.delete(id);else S.tog.add(id);const L=tree(),n=L.pos[pid];if(o&&n){S.x+=(o.x-n.x)*S.z;S.y+=(o.y-n.y)*S.z;ap();}glide(sn,pid);break;}
-case'up':{const sn=snap(),o=layout().pos[S.focus];S.up=Math.max(0,S.up+(+id));const L=tree(),n=L.pos[S.focus];if(o&&n){S.x+=(o.x-n.x)*S.z;S.y+=(o.y-n.y)*S.z;ap();}glide(sn,el.dataset.for||S.focus);break;}
+case'col':{const sn=snap();try{const pid=id.slice(2).split('|')[0],o=layout().pos[pid];if(S.tog.has(id))S.tog.delete(id);else S.tog.add(id);const L=tree(),n=L.pos[pid];if(o&&n){S.x+=(o.x-n.x)*S.z;S.y+=(o.y-n.y)*S.z;ap();}glide(sn,pid);}catch(x){$('#stage').classList.remove('gl');throw x;}break;}
+case'up':{const sn=snap();try{const o=layout().pos[S.focus];S.up=Math.max(0,S.up+(+id));const L=tree(),n=L.pos[S.focus];if(o&&n){S.x+=(o.x-n.x)*S.z;S.y+=(o.y-n.y)*S.z;ap();}glide(sn,el.dataset.for||S.focus);}catch(x){$('#stage').classList.remove('gl');throw x;}break;}
 case'me':S.focus=S.me;S.path=false;S.tog.clear();S.hint=null;S.up=0;S.z=.9;done();sheet();ctr(tree());break;
 case'loc':{const q=S.sv.find(r=>r.id===id);if(!q)break;const at=atOf(q);if(!at.length)break;S.path=false;S.tog.clear();S.focus=at[0];S.hint=new Set(at);tab('pohon');clearTimeout(hT);hT=setTimeout(()=>{S.hint=null;tree();},8000);toast('Posisi ditandai kuning di pohon');break;}
 case'path':{if(S.path){S.path=false;S.tog.clear();}else if(S.focus===S.anchor){toast('Fokus sama dengan acuan');break;}else if(!pathInfo(S.focus,S.anchor)){toast('Tidak ada jalur keturunan. Pakai Telusuri hubungan.');break;}else{S.path=true;S.tog.clear();}ctr(tree());break;}
