@@ -207,6 +207,19 @@ html[data-tap="1"] .sl{display:none}
 @keyframes rtp{50%{opacity:.35}}@keyframes rtb{0%,100%{box-shadow:0 0 0 0 rgba(245,184,0,.95)}50%{box-shadow:0 0 0 7px rgba(245,184,0,0)}}
 #stage svg .hl.act{animation:rtp 1.2s ease-in-out infinite}.card.pth.act{animation:rtb 1.2s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){#stage svg .hl.act,.card.pth.act{animation:none}}
+#tour{position:fixed;inset:0;z-index:60;pointer-events:none}
+.tsp{position:absolute;border-radius:14px;box-shadow:0 0 0 9999px rgba(31,65,114,.55);outline:3px solid var(--sub);transition:left .2s,top .2s,width .2s,height .2s}
+.thd{position:absolute;width:44px;height:44px;color:#fff;filter:drop-shadow(0 0 4px rgba(0,0,0,.7));animation:thb .9s ease-in-out infinite;pointer-events:none}
+@keyframes thb{0%,100%{transform:translateY(0) rotate(var(--r,180deg))}50%{transform:translateY(var(--d,10px)) rotate(var(--r,180deg))}}
+@media (prefers-reduced-motion:reduce){.thd{animation:none;transform:rotate(var(--r,180deg))}}
+.tbub{position:absolute;left:50%;transform:translateX(-50%);width:calc(100% - 24px);max-width:456px;box-sizing:border-box;background:var(--card);border:2px solid var(--acc);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;pointer-events:auto;box-shadow:0 8px 28px rgba(0,0,0,.3)}
+.tf{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tl{background:none;border:0;color:var(--acc);font:600 13px Inter,system-ui,sans-serif;text-decoration:underline;padding:6px 2px;cursor:pointer}
+#lat{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);z-index:55;display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;box-sizing:border-box;padding:6px 12px;background:var(--pendbg);color:var(--pend);border-bottom:2px dashed var(--pend);font:600 calc(12px*min(var(--ts,1),1.5)) Inter,system-ui,sans-serif}
+#lat .tl{color:var(--pend)}
+html.lat #app{margin-top:var(--lh,0px);height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - var(--lh,0px));height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - var(--lh,0px))}
+html.lat [data-act=logout],html.lat details[data-k=inv]{display:none}
+.tb:disabled{opacity:.4}
 </style>
 </head>
 <body>
@@ -828,6 +841,72 @@ function shPty(){const l=S.par.find(x=>x.id===S.pe);if(!l)return'';const cur=S.p
 return `<div class="rw"><div class="t">Ubah hubungan</div><button class="x" data-act="close" aria-label="Tutup">✕</button></div><div class="m">${esc(P(l.c).n)} dengan orang tuanya, ${esc(P(l.p).n)}</div><label>Jenis hubungan</label><div class="cr">${['biologis','adopsi','tiri','wali'].map(t=>`<button class="ch${cur===t?' on':''}" data-act="ptsel" data-id="${t}" aria-pressed="${cur===t}"${off(t)&&t!==l.t?' disabled':''}>${PTL[t]}</button>`).join('')}</div>${n('biologis')>=2?'<div class="m">Sudah ada 2 orang tua kandung, jadi Biologis tidak tersedia.</div>':''}<div class="m">Adopsi tidak tersedia kalau sudah ada 2 orang tua angkat. Orang tua kandung tetap boleh diisi.</div>${willPend('parent')?'<div class="m">Masuk daftar persetujuan Owner atau Admin.</div>':''}<div class="g2"><button class="b o2" data-act="close">Batal</button><button class="b" data-act="ptsave"${cur===l.t?' disabled':''}>${willPend('parent')?'Ajukan':'Simpan'}</button></div>`;}
 async function ptSave(){const l=S.par.find(x=>x.id===S.pe);if(!l||!S.pt||S.pt===l.t||S.busy)return;S.busy=true;try{const r=await change('parent_child',{action:'update',edge_id:l.id,relation_type:EN_T[S.pt]},null);done();sheet();await reload();tree();hdr();toast(r.pending?'Diajukan. Menunggu persetujuan.':'Hubungan diubah');}catch(x){toast(errMsg(x));}S.busy=false;}
 async function trName(){const v=($('#trn')||{}).value,r=await http('/api/trees/'+S.tid,{method:'PATCH',body:JSON.stringify({name:v})});if(r.status===200&&r.j.ok){S.tname=r.j.name;toast('Nama pohon diganti');hdr();mg();tree();}else toast(({name_required:'Nama pohon wajib diisi',name_too_long:'Nama pohon maksimal 100 karakter',forbidden:'Hanya Owner yang bisa mengganti nama pohon'})[r.j.code]||errMsg({code:r.j.code}));}
+// ===== PANDUAN LANGSUNG DI LAYAR + MODE LATIHAN (2026-12-07) =====
+// Panduan hanya berjalan di mode latihan (?latihan=1): halaman yang sama, data contoh di memori, tanpa panggilan server.
+const LAT=(()=>{const q=new URLSearchParams(location.search);if(q.get('latihan')!=='1')return null;const r=q.get('role');return{role:['owner','admin','contributor','viewer'].includes(r)?r:'contributor',topic:q.get('t')||'awal',wk:(q.get('w')||'').slice(0,80)};})();
+const welKey=t=>'ft.wel.'+t;
+const latUrl=(t,w)=>location.pathname+'?latihan=1&role='+encodeURIComponent(S.role||'contributor')+'&t='+encodeURIComponent(t)+'&w='+encodeURIComponent(w||'');
+function latExit(){if(LAT&&LAT.wk)lsSet(welKey(LAT.wk),'1');location.href=location.pathname;}
+const tF=()=>S.ui==='form',tP=()=>S.ui==='person',tM=()=>S.tab==='menu';
+const tEl=id=>id&&$('#stage .card[data-k="'+id+'"]');
+const tMe=()=>(S.me&&S.people[S.me]&&tEl(S.me))?S.me:((($('#stage .card:not(.p)')||{}).dataset||{}).k);
+const tChild=()=>{const l=S.par.find(l=>l.id&&!l.pend&&S.people[l.c]&&tEl(l.c));return l?l.c:tMe();};
+const tNm=id=>id&&S.people[id]?S.people[id].n:'seseorang';
+const tPar=sel=>()=>{const c=$(sel);return c&&c.parentElement;};
+const tReopen=()=>{done();sheet();setTimeout(()=>{const c=tEl(S.tour&&S.tour.steps[0]&&S.tour.steps[0].pk());if(c)c.click();},90);};
+const stCard=(pick,txt)=>({id:'card',h:1,pk:pick,e:()=>tEl(pick())||$('#stage .card:not(.p)'),t:()=>txt(tNm(pick())),a:tP,b:()=>{done();sheet();},nb:0});
+const stAdd=(kind,lbl)=>({id:'add',h:1,e:()=>$('#sh [data-act=add][data-id='+kind+']'),t:'Profilnya terbuka. Di bagian Tambah relasi, ketuk '+lbl+'.',n:()=>tP()||tF(),f:'card',a:tF,b:tReopen});
+const stName={id:'name',h:1,e:()=>$('#fn'),t:'Ketik namanya di sini.',n:tF,f:'card',i:()=>!!($('#fn')&&$('#fn').value.trim())};
+const stTypeChild={id:'type',e:tPar('#sh [data-act=ty]'),t:'Anak kandung sudah terpilih. Untuk anak angkat, tiri, atau asuh, pilih yang sesuai. Nanti kartunya diberi tanda kecil Adopsi, Tiri, atau Anak asuh di bawahnya.',n:tF,f:'card',i:1};
+const stDate={id:'date',h:1,e:()=>$('#sh [data-act=dopen][data-id="f:b"]'),t:'Ketuk Tahun lahir untuk mengisi tanggal lahir.',n:tF,f:'card',a:()=>!!$('#sh .wg'),sk:'dead'};
+const stWheel={id:'wheel',e:()=>$('#sh .wg'),t:'Geser Tanggal dan Bulan, lalu ketuk kolom Tahun dan ketik 4 angka. Urutannya bebas. Kalau tahun sudah terisi, angka yang kamu ketik mengganti digit terakhir; tekan hapus (⌫) sampai kosong untuk mulai dari awal. Kalau anak lebih tua dari orang tuanya, muncul tanda seru kuning di sebelah kanan tahun.',n:()=>tF()&&!!$('#sh .wg'),f:'date',i:1};
+const stDead={id:'dead',h:1,e:()=>{const a=[$('#sh [data-act=dd]'),$('#sh [data-act=dopen][data-id="f:w"]')];if(S.wo==='f:w')a.push($('#sh .wg'));return a.filter(Boolean);},t:()=>S.form&&S.form.dd?'Isi Tahun wafat di sini, atau kosongkan kalau belum tahu. Kalau tahun lahir dan tahun wafat sama-sama kosong, kartunya hanya menampilkan 🪦.':'Kalau orangnya sudah meninggal, tekan Wafat. Kalau belum, lewati langkah ini.',n:tF,f:'card',i:()=>!!(S.form&&S.form.dd),sk:'save'};
+const stSave={id:'save',h:1,e:()=>$('#sh [data-act=save]'),t:()=>'Tekan '+(willPend(S.form?S.form.k:'child')?'Ajukan':'Simpan')+' untuk mengirim.',n:tF,f:'card',a:()=>!tF()};
+const stPend={id:'pend',e:()=>$('#stage .card.p'),t:'Pengajuan yang belum disetujui tampil putus-putus dengan tulisan Menunggu di garis bawahnya. Salah isi? Ketuk kartunya, lalu Batalkan pengajuan.',i:1,k:()=>!$('#stage .card.p'),nb:1};
+const stMenu={id:'menu',h:1,e:()=>$('.tb[data-id=menu]'),t:'Panduan lain ada di Menu. Ketuk Menu.',a:tM,nb:1,b:()=>tab('pohon')};
+const stCp={id:'cp',e:()=>$('#v-menu details[data-k=help] summary'),t:'Di sini ada Cara pakai: daftar panduan (tambah anak, tambah pasangan, tandai meninggal, cari orang, dan lainnya). Ketuk salah satu untuk memulai kapan saja.',n:tM,f:'menu',i:1};
+const TOPICS={
+awal:{s:()=>[stCard(tMe,n=>'Ketuk kartu '+n+'. Dari kartu orang, kamu bisa menambah anak, pasangan, atau orang tuanya.'),stAdd('child','+ Anak'),stName,stTypeChild,stDate,stWheel,stDead,stSave,stPend,stMenu,stCp]},
+anak:{t:'Tambah anak',d:'Dari kartu orang tuanya sampai terkirim',w:1,s:()=>[stCard(tMe,n=>'Ketuk kartu orang tuanya, misalnya '+n+'.'),stAdd('child','+ Anak'),stName,stTypeChild,stDate,stWheel,stDead,stSave,stPend]},
+pasangan:{t:'Tambah pasangan',d:'Suami, istri, atau mantan pasangan',w:1,s:()=>[stCard(tMe,n=>'Ketuk kartu orangnya, misalnya '+n+'.'),stAdd('spouse','+ Pasangan'),stName,{id:'ss',e:tPar('#sh [data-act=ss]'),t:'Pilih status hubungannya: Menikah atau Cerai.',n:tF,f:'card',i:1},{id:'yn',e:()=>$('#sh [data-act=dopen][data-id="rel:n"]'),t:'Tahun nikah boleh dikosongkan kalau belum tahu.',n:tF,f:'card',i:1},stSave,stPend]},
+ortu:{t:'Tambah orang tua',d:'Ayah, ibu, atau orang tua angkat',w:1,s:()=>[stCard(tMe,n=>'Ketuk kartu anaknya, misalnya '+n+'.'),stAdd('parent','+ Orang tua'),stName,{id:'role',e:tPar('#sh [data-act=prole]'),t:'Pilih peran: Ayah atau Ibu.',k:()=>!$('#sh [data-act=prole]'),n:tF,f:'card',i:1},{id:'type',e:tPar('#sh [data-act=ty]'),t:'Pilih jenis hubungan dengan orang tua ini: kandung, adopsi, tiri, atau wali.',n:tF,f:'card',i:1},stDate,stWheel,stDead,stSave,stPend]},
+wafat:{t:'Tandai orang yang sudah meninggal',d:'Ubah data orang yang sudah ada',w:1,s:()=>[stCard(tMe,n=>'Ketuk kartu orang yang sudah meninggal, misalnya '+n+'.'),{id:'edit',h:1,e:()=>$('#sh [data-act=edit]'),t:'Ketuk Ubah data (Ajukan perubahan kalau kamu Contributor).',n:()=>tP()||tF(),f:'card',a:tF,b:tReopen},stDead,stSave,stPend]},
+relasi:{t:'Ubah jenis hubungan dengan orang tua',d:'Misalnya salah pilih tiri, padahal kandung',w:1,s:()=>[stCard(tChild,n=>'Ketuk kartu anaknya, misalnya '+n+'.'),{id:'pte',h:1,e:()=>$('#sh [data-act=pte]'),t:'Di baris Orang tua, ketuk Ubah › pada orang tua yang hubungannya mau diganti.',n:()=>tP()||S.ui==='pty',f:'card',a:()=>S.ui==='pty',b:tReopen},{id:'ptsel',e:tPar('#sh [data-act=ptsel]'),t:'Pilih jenis hubungan yang benar.',n:()=>S.ui==='pty',f:'card',i:1},{id:'ptsave',h:1,e:()=>$('#sh [data-act=ptsave]'),t:()=>'Tekan '+(willPend('parent')?'Ajukan':'Simpan')+'.',n:()=>S.ui==='pty',f:'card',a:()=>S.ui!=='pty'}]},
+cari:{t:'Cari orang',d:'Temukan nama di pohon yang besar',s:()=>[{id:'cari',h:1,e:()=>$('#scb'),t:'Ketuk Cari.',a:()=>S.ui==='search'},{id:'q',e:()=>$('#sq'),t:'Ketik nama atau nama panggilan. Hasilnya muncul di bawahnya.',n:()=>S.ui==='search',f:'cari',i:()=>!!($('#sq')&&$('#sq').value.trim())},{id:'res',e:()=>$('#sl'),t:'Ketuk hasilnya untuk langsung menuju kartu orang itu.',n:()=>S.ui==='search',f:'cari',a:()=>!S.ui,i:1}]},
+telusuri:{t:'Telusuri hubungan dua orang',d:'Lihat jalur hubungan dari satu orang ke orang lain',s:()=>[stCard(tMe,n=>'Ketuk kartu orang pertama, misalnya '+n+'.'),{id:'tr',h:1,e:()=>$('#sh [data-act=trace]'),t:'Ketuk Telusuri hubungan.',n:()=>tP()||S.ui==='trace',f:'card',a:()=>S.ui==='trace',b:tReopen},{id:'tq',e:()=>$('#tq'),t:'Ketik nama orang kedua. Daftar di bawahnya ikut menyaring.',n:()=>S.ui==='trace',f:'card',i:()=>!!($('#tq')&&$('#tq').value.trim())},{id:'tl',e:()=>$('#tl')||$('#sh'),t:'Ketuk nama orangnya. Jalur hubungan dari orang pertama ke orang itu akan muncul.',n:()=>S.ui==='trace',f:'card',i:1}]},
+lonceng:{t:'Ulang tahun mendatang',d:'Lonceng di pojok kanan atas',s:()=>[{id:'bel',h:1,e:()=>$('#bln'),t:'Ketuk lonceng untuk melihat ulang tahun 7 hari ke depan.',a:()=>S.ui==='nt'},{id:'nt',e:()=>$('#sh'),t:'Daftar ulang tahun terdekat. Ketuk satu nama untuk menuju kartunya.',n:()=>S.ui==='nt',f:'bel',i:1}]},
+tampilan:{t:'Ukuran teks dan bahasa',d:'Besarkan huruf, ganti Indonesia atau English',s:()=>[{id:'menu',h:1,e:()=>$('.tb[data-id=menu]'),t:'Ketuk tab Menu.',a:tM},{id:'tmp',h:1,e:()=>$('#v-menu details[data-k=ui] summary'),t:'Ketuk Tampilan.',n:tM,f:'menu',a:()=>{const d=$('#v-menu details[data-k=ui]');return !!(d&&d.open);}},{id:'tms',e:()=>$('#v-menu details[data-k=ui] .acb'),t:'Geser untuk mengubah ukuran teks, lalu pilih bahasa Indonesia atau English.',n:()=>tM()&&!!$('#v-menu details[data-k=ui][open]'),f:'tmp',i:1}]}
+};
+const GL=['awal','anak','pasangan','ortu','wafat','relasi','cari','telusuri','lonceng','tampilan'];
+const GUIDEH=()=>'<div class="m">Pilih panduan. Panduan berjalan di pohon latihan (data contoh, tidak disimpan) dan menunggu kamu menekan tombolnya.</div><button class="ex bx" data-act="tour" data-id="awal"><span>Panduan pertama kali<small>Tambah satu anak, lalu kenali Menu</small></span><b>Mulai ›</b></button>'+GL.slice(1).filter(k=>TOPICS[k].w?S.role!=='viewer':true).map(k=>'<button class="ex bx" data-act="tour" data-id="'+k+'"><span>'+TOPICS[k].t+'<small>'+TOPICS[k].d+'</small></span><b>Mulai ›</b></button>').join('');
+const tix=(T,id)=>Math.max(0,T.steps.findIndex(s=>s.id===id));
+const tEls=s=>{const e=s&&s.e&&s.e();return (Array.isArray(e)?e:[e]).filter(Boolean);};
+function tourStart(id){tourEnd(false);done();sheet();S.tour={id,steps:(TOPICS[id]||TOPICS.awal).s(),i:0,sc:-1,noadv:-1,hold:0};if(S.tab!=='pohon')tab('pohon');if(!S.tourT)S.tourT=setInterval(tourTick,250);tourTick();}
+function tourEnd(save){if(save&&LAT&&S.tour&&S.tour.id==='awal'&&LAT.wk)lsSet(welKey(LAT.wk),'1');S.tour=null;clearInterval(S.tourT);S.tourT=null;const o=$('#tour');if(o)o.remove();}
+function tourTick(){const T=S.tour;if(!T)return;let s=T.steps[T.i],g=0;while(s&&s.k&&s.k()&&g++<30){T.i++;s=T.steps[T.i];}if(!s){tourEnd(true);return;}
+if(s.a&&T.noadv!==T.i&&s.a()&&g++<30){T.i++;T.sc=-1;T.noadv=-1;return tourTick();}
+if(s.n&&!s.n()&&!(T.hold&&Date.now()<T.hold)){T.i=tix(T,s.f);T.sc=-1;T.noadv=-1;s=T.steps[T.i];}
+tourDraw(s);}
+const HAND='<svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13v-8.5a1.5 1.5 0 0 1 3 0v7.5"/><path d="M11 11.5v-2a1.5 1.5 0 1 1 3 0v2.5"/><path d="M14 10.5a1.5 1.5 0 0 1 3 0v1.5"/><path d="M17 11.5a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1 -6 6h-2h.208a6 6 0 0 1 -5.012 -2.7a69.74 69.74 0 0 1 -.196 -.3c-.312 -.479 -1.407 -2.388 -3.286 -5.728a1.5 1.5 0 0 1 .536 -2.022a1.867 1.867 0 0 1 2.28 .28l1.47 1.47"/></svg>';
+function tourClick(e){const b=e.target.closest('[data-act]'),T=S.tour;if(!b||!T)return;const a=b.dataset.act,s=T.steps[T.i];
+if(a==='welok')tourEnd(true);
+else if(a==='welnx'){T.i++;T.sc=-1;T.noadv=-1;if(T.i>=T.steps.length)tourEnd(true);else tourTick();}
+else if(a==='welsk'&&s&&s.sk){T.i=tix(T,s.sk);T.sc=-1;T.noadv=-1;tourTick();}
+else if(a==='welbk'){const j=T.i-1;if(j<0)return;const p=T.steps[j];if(p.b){p.b();T.hold=Date.now()+600;}T.i=j;T.sc=-1;T.noadv=p.b?-1:j;tourTick();}}
+document.addEventListener('click',e=>{const T=S.tour;if(!T)return;if(e.target.closest('#tour,#yo,#lat'))return;const s=T.steps[T.i];if(s&&tEls(s).some(x=>x.contains(e.target)))return;e.stopPropagation();e.preventDefault();},true);
+function tourDraw(s){const T=S.tour;let o=$('#tour');if(!o){o=document.createElement('div');o.id='tour';o.innerHTML='<div class="tsp"></div><div class="thd" aria-hidden="true">'+HAND+'</div><div class="tbub"></div>';document.body.appendChild(o);o.addEventListener('click',tourClick);}
+o.style.display=$('#yo')?'none':'block';
+const els=tEls(s),sp=o.children[0],hd=o.children[1],bb=o.children[2],N=T.steps.length;
+if(els.length&&T.sc!==T.i){T.sc=T.i;els[0].scrollIntoView({block:'center',inline:'center'});}
+let R=null;if(els.length){const rs=els.map(x=>x.getBoundingClientRect());R={l:Math.min(...rs.map(r=>r.left)),t:Math.min(...rs.map(r=>r.top)),r:Math.max(...rs.map(r=>r.right)),b:Math.max(...rs.map(r=>r.bottom))};}
+if(R){const pd=6;sp.style.cssText='display:block;left:'+(R.l-pd)+'px;top:'+(R.t-pd)+'px;width:'+(R.r-R.l+2*pd)+'px;height:'+(R.b-R.t+2*pd)+'px';}else sp.style.display='none';
+const handUp=!!(s.h&&R&&R.t>=70),handDn=!!(s.h&&R&&!handUp);
+if(R&&s.h){hd.style.cssText='display:block;left:'+Math.max(4,Math.min(innerWidth-48,(R.l+R.r)/2-22))+'px;top:'+(handUp?R.t-56:R.b+10)+'px;--r:'+(handUp?'180deg':'0deg')+';--d:'+(handUp?'10px':'-10px');}else hd.style.display='none';
+const txt=typeof s.t==='function'?s.t():s.t,nx=typeof s.i==='function'?!!s.i():!!s.i,fwd=nx||T.noadv===T.i,last=T.i===N-1,canBack=T.i>0&&!s.nb,key=[T.i,txt,!!R,fwd,canBack,!!s.sk].join('|');
+if(bb.dataset.k!==key){bb.dataset.k=key;bb.innerHTML='<div class="m">Langkah '+(T.i+1)+' dari '+N+'</div><div>'+esc(txt)+'</div>'+(fwd?'<button class="b" data-act="welnx">'+(last?'Selesai':'Berikutnya')+'</button>':'')+'<div class="tf"><button class="tl" data-act="welbk"'+(canBack?'':' style="visibility:hidden"')+'>« Sebelumnya</button>'+(s.sk?'<button class="tl" data-act="welsk">Lewati langkah ini</button>':'<span></span>')+'<button class="tl" data-act="welok">'+(last?'Tutup':'Lewati panduan')+' »</button></div>';}
+const H=innerHeight,h=bb.offsetHeight,gUp=handUp?62:14,gDn=handDn?62:14;let top=16;
+if(R){const above=R.t-gUp,below=H-R.b-gDn,pref=(R.t+R.b)/2<H/2?'b':'a';let side=pref==='b'?(below>=h+8?'b':(above>=h+8?'a':(below>=above?'b':'a'))):(above>=h+8?'a':(below>=h+8?'b':(below>=above?'b':'a')));top=side==='b'?R.b+gDn:R.t-gUp-h;}
+top=Math.max(8,Math.min(H-h-8,top));bb.style.top=top+'px';}
 function sheet(){const sh=$('#sh');if(S.ui!==S.lu){S.wo='';S.lu=S.ui;}if(!S.ui){sh.className='';sh.innerHTML='';return;}sh.className='o';sh.innerHTML=S.ui==='person'?shPerson():S.ui==='form'?shForm():S.ui==='trace'?shTrace():S.ui==='del'?shDel():S.ui==='search'?shSearch():S.ui==='ph'?shPh():S.ui==='sp'?shSp():S.ui==='home'?shHome():S.ui==='glink'?shGlink():S.ui==='cf'?shCf():S.ui==='sw'?shSw():S.ui==='nt'?shNt():S.ui==='pty'?shPty():shPend();if(S.ui==='form')sh.querySelectorAll('.wh').forEach(e=>{e.scrollTop=(+e.dataset.i)*WI;wfx(e);});}
 const SSL={menikah:'Menikah',cerai:'Cerai',tidak:'Status belum diketahui'},spLbl=x=>SSL[x.t||'menikah']+(x.y?' · nikah '+fdate(x.y,x.yd,false):'')+(x.ya?' · cerai '+fdate(x.ya,x.yad,false):'');
 function syncSp(){const f=S.sf;if(!f)return;const a=$('#sy'),b=$('#sa');if(a)f.y=a.value.trim();if(b)f.ya=b.value.trim();}
@@ -887,7 +966,7 @@ async function refreshTrees(){let r;try{r=await http('/api/trees');}catch(x){S.l
 const rdIds=()=>{try{return JSON.parse(localStorage.getItem('ft.rd')||'[]');}catch(x){return[];}};
 async function openTree(id){
 try{const r=await http('/api/trees/'+id);if(r.status!==200){toast(ERR[r.j.code]||'Gagal membuka pohon');return;}
-adopt(r.j);await loadSv();const lf=lsGet(lastKey(id));S.focus=lf&&S.people[lf]?lf:(S.me&&S.people[S.me]?S.me:Object.keys(S.people)[0]);S.anchor=S.focus;S.tog.clear();S.up=0;S.path=false;S.hint=null;S.z=1;S.sel=null;S.form=null;S.ui=null;lw=0;S.code=null;hdr();tab('pohon');mg();}
+adopt(r.j);await loadSv();const lf=lsGet(lastKey(id));S.focus=lf&&S.people[lf]?lf:(S.me&&S.people[S.me]?S.me:Object.keys(S.people)[0]);S.anchor=S.focus;S.tog.clear();S.up=0;S.path=false;S.hint=null;S.z=1;S.sel=null;S.form=null;S.ui=null;lw=0;S.code=null;hdr();tab('pohon');mg();if(!LAT&&S.role==='contributor'&&!lsGet(welKey(id)))location.href=latUrl('awal',id);}
 catch(x){toast('Tidak bisa terhubung ke server');}}
 const lastKey=t=>'ft.last.'+(S.acc?(S.acc.id||S.acc.email):'')+'.'+t;
 const JK='ft.join',CODE_RE=/^[A-Za-z0-9_-]{20,200}$/;
@@ -1175,6 +1254,7 @@ const TREEH=`<div class="m">${esc(S.tname||'')} · ${ROLE[S.role]||''}</div>${S.
 $('#mn').innerHTML=SWB()+hd('Menu')+`<div class="c"><div class="rw"><div><b>${a?esc(a.email):'Belum masuk'}</b>${S.tid?`<div class="m">${ROLE[S.role]||''} · ${esc(S.tname||'')}</div>`:''}</div>${a?'<button class="ch" data-act="logout">Keluar</button>':''}</div></div>`
 +(S.tid&&isMgr()?acc('inv','Undang orang',INVH):'')
 +(S.tid&&['owner','admin'].includes(S.role)?acc('tree','Pohon dan ekspor',TREEH):'')
++acc('help','Cara pakai',GUIDEH())
 +acc('ui','Tampilan',UIH);
 }
 
@@ -1289,6 +1369,7 @@ case'mktree':mkTree();break;
 case'cg':S.cg=id;hdr();sheet();break;
 case'logout':logout();break;
 case'export':exportJson();break;
+case'tour':location.href=latUrl(id,LAT?LAT.wk:S.tid);break;
 case'pte':S.pe=id;S.pt=null;S.ui='pty';sheet();break;
 case'ptsel':S.pt=id;sheet();break;
 case'ptsave':ptSave();break;
@@ -1389,7 +1470,44 @@ document.documentElement.lang=S.lang;
 document.documentElement.dataset.tap=tapOn()?'1':'0';
 const ofl=()=>{$('#ob').hidden=navigator.onLine;};addEventListener('online',ofl);addEventListener('offline',ofl);ofl();
 hdr();if(window.ResizeObserver)new ResizeObserver(rf).observe(vp);
-boot();
+// ===== MODE LATIHAN: server palsu di memori. Tidak ada panggilan jaringan; data hilang saat halaman ditutup atau dimuat ulang. =====
+function latSetup(){const role=LAT.role;
+window.fetch=()=>Promise.resolve(new Response('{"ok":false,"code":"latihan"}',{status:403,headers:{'content-type':'application/json'}}));
+let tn='Pohon latihan: Keluarga Ahmad',nid=1,eid=20;const Y=y=>({precision:'year',year:y}),F=(y,m,d)=>({precision:'full',year:y,date:y+'-'+m+'-'+d}),U={precision:'unknown',year:null};
+const pe=(id,name,g,b,d,dec)=>({id,name,gender:g,birth:b,death:d||U,deceased:!!dec,confirmation:'confirmed',isPlaceholder:false,sourceNote:''});
+const people=[pe('a1','Haji Ahmad','male',Y(1948),Y(2010),1),pe('a2','Hj. Aminah','female',Y(1950),null,1),pe('a3','Siti','female',F(1975,'03','12')),pe('a4','Rudi','male',Y(1978)),pe('a5','Dedi','male',Y(1972)),pe('a6','Budi','male',F(2005,'08','17')),pe('a7','Rina','female',Y(2008))];
+const par=[['e1','a1','a3','biological'],['e2','a2','a3','biological'],['e3','a1','a4','biological'],['e4','a2','a4','biological'],['e5','a3','a6','biological'],['e6','a5','a6','step'],['e7','a3','a7','biological'],['e8','a5','a7','biological']].map(([id,parent,child,type])=>({id,parent,child,type}));
+const sp=[{id:'s1',a:'a1',b:'a2',status:'married'},{id:'s2',a:'a3',b:'a5',status:'married'}];
+const sv=role==='viewer'?[]:[{id:'pr1',kind:'person_create',status:'pending',mine:true,rev:1,proposerName:'Anda',newPersonId:'n0',after:{display_name:'Dewi',gender:'female',birth_date:'1990',birth_precision:'year'}},{id:'pr2',kind:'parent_child',status:'pending',mine:true,rev:1,proposerName:'Anda',newPersonId:null,after:{action:'create',parent_id:'a3',child_id:'n0',relation_type:'biological'}}];
+const J=(status,j)=>({status,j}),shp=(d,pr)=>{d=d?String(d):'';if(!d||pr==='unknown')return U;const y=+d.slice(0,4);if(pr==='full')return{precision:'full',year:y,date:d};if(pr==='approx')return{precision:'approx',year:y};return d.length===7?{precision:'year',year:y,month:+d.slice(5)}:{precision:'year',year:y};};
+const fill=(p,a)=>{if('display_name' in a)p.name=a.display_name;if('gender' in a)p.gender=a.gender;if('birth_date' in a)p.birth=shp(a.birth_date,a.birth_precision);if('death_date' in a){p.death=shp(a.death_date,a.death_precision);if(p.death.year)p.deceased=true;}if('is_deceased' in a)p.deceased=!!a.is_deceased;};
+async function h(path,opt={}){const m=(opt.method||'GET').toUpperCase(),b=opt.body?JSON.parse(opt.body):null;await new Promise(r=>setTimeout(r,40));
+if(path==='/api/me')return J(200,{account:{id:'latihan',email:'Mode latihan'}});
+if(path==='/api/trees')return J(200,{trees:[{id:'t1',name:tn,role}],pending:[],rejected:[]});
+if(path==='/api/trees/t1'&&m==='GET')return J(200,{tree:{id:'t1',name:tn},role,bootstrap:role==='owner',me:'a3',people,parentChild:par,partnerships:sp});
+if(path==='/api/trees/t1'&&m==='PATCH'){if(role!=='owner')return J(403,{ok:false,code:'forbidden'});const n=String(b.name||'').trim();if(!n)return J(400,{ok:false,code:'name_required'});if(n.length>100)return J(400,{ok:false,code:'name_too_long'});tn=n;return J(200,{ok:true,name:tn});}
+if(path==='/api/trees/t1/proposals')return J(200,{proposals:sv});
+const pm=/^\/api\/trees\/t1\/proposals\/([^/?]+)$/.exec(path);
+if(pm&&m==='POST'){const i=sv.findIndex(x=>x.id===pm[1]);if(i>=0)sv.splice(i,1);return J(200,{ok:true,approved:[pm[1]],cascaded:0});}
+if(path==='/api/trees/t1/join-requests')return J(200,{requests:[]});
+if(path==='/api/trees/t1/access-code')return J(200,{ok:true,active:false});
+if(path==='/api/trees/t1/changes'&&m==='POST'){const a=b.after||{},k=b.kind;if(role==='viewer')return J(403,{ok:false,code:'forbidden'});const np=a.new_person||(k==='person_create'?a:null),nId=np?'n'+(++nid):null;
+const direct=role==='owner'||(role==='admin'&&k!=='parent_child'&&k!=='person_create');
+if(!direct){sv.push({id:'pr'+(++eid),kind:k,status:'pending',mine:true,rev:1,proposerName:'Anda',newPersonId:nId,targetPersonId:b.targetPersonId,after:a});return J(202,{ok:true,status:'pending',newPersonId:nId});}
+if(np){const p=pe(nId,'?','',U);fill(p,np);people.push(p);}
+if(k==='person_edit'){const p=people.find(x=>x.id===b.targetPersonId);if(p)fill(p,a);}
+if(k==='parent_child'){if(a.action==='update'){const e=par.find(x=>x.id===a.edge_id);if(e&&a.relation_type)e.type=a.relation_type;}else par.push({id:'e'+(++eid),parent:a.parent_id||nId,child:a.child_id||nId,type:a.relation_type||'biological'});}
+if(k==='partnership'&&a.action==='create')sp.push({id:'s'+(++eid),a:a.person_a||nId,b:a.person_b||nId,status:a.status||'married'});
+return J(200,{ok:true,personId:nId,warnings:[]});}
+if(path.startsWith('/api/trees/t1/duplicates'))return J(200,{candidates:[]});
+return J(404,{ok:false,code:'not_found'});}
+http=h;
+document.documentElement.classList.add('lat');
+const b=document.createElement('div');b.id='lat';b.innerHTML='<span>Mode latihan. Data ini tidak disimpan.</span><button class="tl" type="button">Keluar dari latihan</button>';document.body.appendChild(b);b.querySelector('button').addEventListener('click',latExit);
+requestAnimationFrame(()=>document.documentElement.style.setProperty('--lh',b.offsetHeight+'px'));
+['beranda','setuju'].forEach(id=>{const t=document.querySelector('.tb[data-id='+id+']');if(t){t.disabled=true;t.title='Tidak tersedia di mode latihan';}});}
+async function latBoot(){latSetup();S.acc={id:'latihan',email:'Mode latihan'};S.trees=[{id:'t1',name:'Pohon latihan',role:LAT.role}];S.pend=[];S.rejd=[];await openTree('t1');tourStart(TOPICS[LAT.topic]?LAT.topic:'awal');}
+if(LAT)latBoot();else boot();
 document.addEventListener('input',e=>{if(e.target.id==='tsr')$('#tsv').textContent=e.target.value+'%';});document.addEventListener('change',e=>{if(e.target.id==='tsr')setTs(+e.target.value);});
 xl($('#app'));mo.observe($('#app'),{childList:true,subtree:true});
 })();

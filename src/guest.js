@@ -1,7 +1,7 @@
-// Anggota tanpa akun Google: Owner membuat akun + link login sekali pakai. Link berisi token di fragmen (#login=...), jadi
+// Anggota tanpa akun Google: Owner/Admin membuat akun + link login sekali pakai. Link berisi token di fragmen (#login=...), jadi
 // tidak ikut ke server saat pratinjau WhatsApp membuka tautan; JS halaman yang menukarnya lewat POST. Token sekali pakai,
 // berlaku 7 hari, hanya hash yang disimpan. Penukaran membuat sesi panjang (cookie di perangkat itu). HP hilang/ganti:
-// Owner "buat ulang link" (token lama mati, semua sesi akun itu dihapus). Peran hanya Viewer atau Contributor; tidak bisa buat pohon.
+// Owner/Admin "buat ulang link" (token lama mati, semua sesi akun itu dihapus). Peran hanya Viewer atau Contributor; tidak bisa buat pohon.
 import { forTree, getMembership } from './db.js';
 import { can } from './permissions.js';
 import { newToken, sha256Hex } from './invitations.js';
@@ -16,10 +16,10 @@ const DAY = 86400000;
 const fail = (code) => ({ ok: false, code });
 const chars = (s) => [...s].length;
 
-// Owner dan Admin boleh menerbitkan dan membuat ulang link (PRD A6, keputusan 27 November). Peran tamu tetap hanya Viewer/Contributor.
-async function owner(db, treeId, actorId) {
+// Owner dan Admin boleh menerbitkan dan membuat ulang link (PRD A6, keputusan 27 November).
+async function manager(db, treeId, actorId) {
   const m = await getMembership(db, treeId, actorId);
-  return Boolean(m && can(m.role, 'member.invite'));
+  return Boolean(m) && can(m.role, 'member.invite');
 }
 const tokenStmts = (t, { accountId, actorId, token, now, hash }) => [
   t.stmt('UPDATE guest_tokens SET revoked_at = ?3 WHERE tree_id = ?1 AND account_id = ?2 AND used_at IS NULL AND revoked_at IS NULL', [accountId, sqlTime(now)]),
@@ -27,7 +27,7 @@ const tokenStmts = (t, { accountId, actorId, token, now, hash }) => [
 ];
 
 export async function createGuest(db, { treeId, actorId, name, role, now = new Date() }) {
-  if (!(await owner(db, treeId, actorId))) return fail('forbidden');
+  if (!(await manager(db, treeId, actorId))) return fail('forbidden');
   if (!GUEST_ROLES.includes(role)) return fail('invalid_role');
   const n = typeof name === 'string' ? name.trim() : '';
   if (!n) return fail('name_required');
@@ -48,7 +48,7 @@ export async function createGuest(db, { treeId, actorId, name, role, now = new D
 }
 
 export async function reissueGuest(db, { treeId, actorId, accountId, now = new Date() }) {
-  if (!(await owner(db, treeId, actorId))) return fail('forbidden');
+  if (!(await manager(db, treeId, actorId))) return fail('forbidden');
   const t = forTree(db, treeId);
   const row = await t.first("SELECT 1 AS x FROM memberships m JOIN accounts a ON a.id = m.account_id WHERE m.tree_id = ?1 AND m.account_id = ?2 AND m.status = 'active' AND a.login_link = 1", [accountId]);
   if (!row) return fail('not_found');
