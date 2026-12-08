@@ -25,6 +25,7 @@ import { applyDirect } from './apply.js';
 import { decideChange, listProposals, submitChange } from './approvals.js';
 import { accessCodeStatus, createAccessCode, decideJoinRequest, listJoinRequests, lookupAccessCode, myJoinRequests, myRejectedRequests, requestJoin, revokeAccessCode } from './access.js';
 import { forTree } from './db.js';
+import { createLinkCode, listLinks, decideAccess, decideLink, readLinked, requestAccess, requestLink } from './links.js';
 import { createGuest, guestLogin, reissueGuest } from './guest.js';
 import { listMembers, removeMember, setMemberRole, touchSeen } from './members.js';
 import { findDuplicates } from './duplicates.js';
@@ -66,6 +67,10 @@ async function body(request) {
 
 // Tabel rute: [pola, metode yang diizinkan, nama]. Pola berisi segmen setelah /api.
 const ROUTES = [
+  [/^trees\/([^/]+)\/link-codes$/, ['POST'], 'linkcode'],
+  [/^trees\/([^/]+)\/links$/, ['GET', 'POST'], 'linknew'],
+  [/^links\/([^/]+)$/, ['GET', 'POST'], 'link'],
+  [/^links\/([^/]+)\/access$/, ['POST'], 'linkaccess'],
   [/^trees$/, ['GET', 'POST'], 'trees'],
   [/^trees\/([^/]+)$/, ['GET', 'PATCH'], 'tree'],
   [/^trees\/([^/]+)\/changes$/, ['POST'], 'changes'],
@@ -130,6 +135,19 @@ export async function handleApi(request, env, { now = new Date() } = {}) {
 
   // id yang bukan UUID tidak pernah menyentuh database
   if (!ID.test(id)) return json({ ok: false, code: 'not_found' }, 404);
+
+  if (hit.name.startsWith('link')) {
+    if (hit.name === 'linknew' && method === 'GET') return reply(await listLinks(db, { treeId: id, actorId: me.id, now }));
+    if (hit.name === 'link' && method === 'GET') return reply(await readLinked(db, { linkId: id, accountId: me.id, now }));
+    const b = await needBody();
+    if (b.bad) return json({ ok: false, code: b.bad }, b.status);
+    const base = { linkId: id, actorId: me.id, action: b.v.action };
+    if (hit.name === 'linknew') return reply(await requestLink(db, { treeId: id, actorId: me.id, personId: b.v.personId, code: b.v.code, now }));
+    if (hit.name === 'linkcode') return reply(await createLinkCode(db, { treeId: id, actorId: me.id, personId: b.v.personId, now }));
+    if (hit.name === 'link') return reply(await decideLink(db, base));
+    // tanpa accountId = saya meminta akses; dengan accountId = Owner sumber memutuskan
+    return reply(await (b.v.accountId ? decideAccess(db, { ...base, accountId: b.v.accountId, now }) : requestAccess(db, base)));
+  }
 
   switch (hit.name) {
     case 'tree': {
