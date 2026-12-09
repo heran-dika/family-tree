@@ -71,11 +71,12 @@ test('kode tidak hangus kalau ditolak; pengajuan ulang oleh X mengganti yang men
   const mk = async () => (await createLinkCode(db, { treeId: 'S', actorId: 'so', personId: 'h2' })).code;
   const first = await mk();
   assert.equal((await requestLink(db, { treeId: 'I', actorId: 'io', personId: 'h1', code: first })).ok, true);
-  assert.equal((await requestLink(db, { treeId: 'I', actorId: 'io', personId: 'h1', code: await mk() })).ok, true); // menggantikan yang menunggu
+  const again = await mk();
+  assert.equal((await requestLink(db, { treeId: 'I', actorId: 'io', personId: 'h1', code: again })).code, 'already_pending'); // tidak jadi pending kedua
+  assert.equal(s.prepare('SELECT count(*) n FROM tree_links').get().n, 1);
   await decideLink(db, { linkId: s.prepare('SELECT id FROM tree_links').get().id, actorId: 'so', action: 'approve' });
-  const spare = await mk();
-  assert.equal((await requestLink(db, { treeId: 'I', actorId: 'other', personId: 'h1', code: spare })).code, 'exists');
-  assert.equal((await requestLink(db, { treeId: 'I', actorId: 'io', personId: 'h1', code: spare })).ok, true); // kode tidak hangus oleh penolakan
+  assert.equal((await requestLink(db, { treeId: 'I', actorId: 'other', personId: 'h1', code: again })).code, 'already_active');
+  assert.equal(s.prepare('SELECT used FROM link_codes WHERE tree_id = \'S\' ORDER BY rowid DESC').get().used, 0); // kode tidak hangus
 });
 
 test('daftar tetap jalan walau tabel link_copies belum ada', async () => {
@@ -89,4 +90,22 @@ test('daftar tetap jalan walau tabel link_copies belum ada', async () => {
   const r = await listLinks(db, { treeId: 'S', actorId: 'so' });
   assert.equal(r.ok, true);
   assert.equal(r.inbox.filter((x) => x.linkId === 'L').length, 1);
+});
+
+test('pengaju membatalkan yang menunggu, lalu bisa mengajukan lagi', async () => {
+  const s = new DatabaseSync(':memory:');
+  for (const m of MIGRATIONS) s.exec(readFileSync(new URL(`../migrations/${m}.sql`, import.meta.url), 'utf8'));
+  s.exec('PRAGMA foreign_keys = OFF');
+  const db = fakeD1(s);
+  const mem = (t, a, r) => s.prepare("INSERT INTO memberships (tree_id, account_id, role, status) VALUES (?,?,?,'active')").run(t, a, r);
+  mem('I', 'io', 'owner'); mem('S', 'so', 'owner');
+  s.prepare("INSERT INTO family_trees (id, name, created_by) VALUES ('I','I','x'),('S','S','x')").run();
+  for (const [t, id] of [['I', 'h1'], ['S', 'h2']]) s.prepare('INSERT INTO people (id, tree_id, display_name) VALUES (?,?,?)').run(id, t, id);
+  const mk = async () => (await createLinkCode(db, { treeId: 'S', actorId: 'so', personId: 'h2' })).code;
+  assert.equal((await requestLink(db, { treeId: 'I', actorId: 'io', personId: 'h1', code: await mk() })).ok, true);
+  const w = (await listLinks(db, { treeId: 'I', actorId: 'io' })).waiting;
+  assert.equal(w.length, 1);
+  assert.equal((await decideLink(db, { linkId: w[0].id, actorId: 'io', action: 'revoke' })).ok, true);
+  assert.equal((await listLinks(db, { treeId: 'I', actorId: 'io' })).waiting.length, 0);
+  assert.equal((await requestLink(db, { treeId: 'I', actorId: 'io', personId: 'h1', code: await mk() })).ok, true);
 });

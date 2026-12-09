@@ -29,16 +29,15 @@ export async function requestLink(db, { treeId, actorId, personId, code, now = n
   const hash = await sha256Hex(String(code ?? '').trim().toUpperCase());
   const c = await db.prepare('SELECT * FROM link_codes WHERE code_hash = ?1 AND used = 0 AND expires_at > ?2').bind(hash, sqlTime(now)).first();
   if (!c || c.tree_id === treeId) return fail('invalid_code');
-  // cek dulu sebelum kode dipakai: sambungan aktif milik akun lain memblokir; milik sendiri atau yang menunggu boleh diganti
-  const old = await db.prepare('SELECT * FROM tree_links WHERE viewer_tree = ?1 AND viewer_person = ?2 AND source_tree = ?3').bind(treeId, personId, c.tree_id).first();
-  if (old && old.status === 'active' && old.requested_by !== actorId && (await getMembership(db, treeId, old.requested_by))) return fail('exists');
+  // sudah tersambung atau sedang menunggu: beri tahu, jangan buat baris baru dan jangan hanguskan kode
+  const dup = await db.prepare("SELECT status FROM tree_links WHERE viewer_tree = ?1 AND source_tree = ?2 AND status IN ('active','pending') AND (viewer_person = ?3 OR source_person = ?4) ORDER BY status LIMIT 1").bind(treeId, c.tree_id, personId, c.person_id).first();
+  if (dup) return fail(dup.status === 'active' ? 'already_active' : 'already_pending');
   const claim = await db.prepare('UPDATE link_codes SET used = 1 WHERE code_hash = ?1 AND used = 0').bind(hash).run();
   if (!claim.meta.changes) return fail('invalid_code');
-  if (old) await db.prepare('DELETE FROM link_access WHERE link_id = ?1').bind(old.id).run();
   const id = newId();
   await db.batch([
     db.prepare(`INSERT INTO tree_links (id, viewer_tree, viewer_person, source_tree, source_person, requested_by) VALUES (?1,?2,?3,?4,?5,?6)
-      ON CONFLICT (viewer_tree, viewer_person, source_tree) DO UPDATE SET source_person = ?5, status = 'pending', requested_by = ?6`)
+      ON CONFLICT (viewer_tree, viewer_person, source_tree) DO UPDATE SET source_person = ?5, status = 'pending', requested_by = ?6 WHERE tree_links.status = 'revoked'`)
       .bind(id, treeId, personId, c.tree_id, c.person_id, actorId),
     log(db, c.tree_id, actorId, 'link.request', id),
   ]);
@@ -139,6 +138,7 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
     WHEN a.expires_at = '0' OR a.status = 'pending' THEN 'pending' WHEN a.status = 'approved' THEN 'base' END AS access
     FROM tree_links l JOIN family_trees t ON t.id = l.source_tree JOIN memberships x ON x.tree_id = l.viewer_tree AND x.account_id = l.requested_by AND x.status = 'active'
     LEFT JOIN link_access a ON a.link_id = l.id AND a.account_id = ?2 WHERE l.viewer_tree = ?1 AND l.status = 'active'`, treeId, actorId, t);
+  const waiting = await all(`SELECT l.id, t.name AS sourceName FROM tree_links l JOIN family_trees t ON t.id = l.source_tree WHERE l.viewer_tree = ?1 AND l.requested_by = ?2 AND l.status = 'pending'`, treeId, actorId);
   const mineRows = await all(`SELECT l.id AS linkId, a.account_id AS accountId, c.email AS who, a.status, a.expires_at AS until FROM link_access a
     JOIN tree_links l ON l.id = a.link_id JOIN accounts c ON c.id = a.account_id WHERE l.viewer_tree = ?1 AND l.requested_by = ?2 AND l.status = 'active'`, treeId, actorId);
   const inbox = mineRows.filter((r) => r.status === 'pending' || r.until === '0');
@@ -154,7 +154,7 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
     history = await all(`SELECT c.email AS who, b.email AS byWho, e.action, e.created_at AS at FROM audit_events e JOIN accounts c ON c.id = e.target_id LEFT JOIN accounts b ON b.id = e.actor_id
       WHERE e.tree_id = ?1 AND e.action LIKE 'link.grant%' ORDER BY e.created_at DESC LIMIT 30`, treeId);
   }
-  return { ok: true, links, inbox, granted, incoming, history };
+  return { ok: true, links, waiting, inbox, granted, incoming, history };
 }
 
 export async function peekLinkCode(db, { code, now = new Date() }) {
