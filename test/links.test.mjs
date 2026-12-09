@@ -57,3 +57,21 @@ test('sambungan: n+1 dari kartu fokus, 24 jam penuh', async () => {
   s.exec("UPDATE memberships SET status = 'removed' WHERE tree_id = 'I' AND account_id = 'io'"); // X keluar
   assert.equal(await names(), undefined);
 });
+
+test('kode tidak hangus kalau ditolak; pengajuan ulang oleh X mengganti yang menunggu', async () => {
+  const s = new DatabaseSync(':memory:');
+  for (const m of MIGRATIONS) s.exec(readFileSync(new URL(`../migrations/${m}.sql`, import.meta.url), 'utf8'));
+  s.exec('PRAGMA foreign_keys = OFF');
+  const db = fakeD1(s);
+  const mem = (t, a, r) => s.prepare("INSERT INTO memberships (tree_id, account_id, role, status) VALUES (?,?,?,'active')").run(t, a, r);
+  mem('I', 'io', 'owner'); mem('I', 'other', 'contributor'); mem('S', 'so', 'owner');
+  for (const [t, id] of [['I', 'h1'], ['S', 'h2']]) s.prepare('INSERT INTO people (id, tree_id, display_name) VALUES (?,?,?)').run(id, t, id);
+  const mk = async () => (await createLinkCode(db, { treeId: 'S', actorId: 'so', personId: 'h2' })).code;
+  const first = await mk();
+  assert.equal((await requestLink(db, { treeId: 'I', actorId: 'io', personId: 'h1', code: first })).ok, true);
+  assert.equal((await requestLink(db, { treeId: 'I', actorId: 'io', personId: 'h1', code: await mk() })).ok, true); // menggantikan yang menunggu
+  await decideLink(db, { linkId: s.prepare('SELECT id FROM tree_links').get().id, actorId: 'so', action: 'approve' });
+  const spare = await mk();
+  assert.equal((await requestLink(db, { treeId: 'I', actorId: 'other', personId: 'h1', code: spare })).code, 'exists');
+  assert.equal((await requestLink(db, { treeId: 'I', actorId: 'io', personId: 'h1', code: spare })).ok, true); // kode tidak hangus oleh penolakan
+});

@@ -29,10 +29,11 @@ export async function requestLink(db, { treeId, actorId, personId, code, now = n
   const hash = await sha256Hex(String(code ?? '').trim().toUpperCase());
   const c = await db.prepare('SELECT * FROM link_codes WHERE code_hash = ?1 AND used = 0 AND expires_at > ?2').bind(hash, sqlTime(now)).first();
   if (!c || c.tree_id === treeId) return fail('invalid_code');
+  // cek dulu sebelum kode dipakai: sambungan aktif milik akun lain memblokir; milik sendiri atau yang menunggu boleh diganti
+  const old = await db.prepare('SELECT * FROM tree_links WHERE viewer_tree = ?1 AND viewer_person = ?2 AND source_tree = ?3').bind(treeId, personId, c.tree_id).first();
+  if (old && old.status === 'active' && old.requested_by !== actorId && (await getMembership(db, treeId, old.requested_by))) return fail('exists');
   const claim = await db.prepare('UPDATE link_codes SET used = 1 WHERE code_hash = ?1 AND used = 0').bind(hash).run();
   if (!claim.meta.changes) return fail('invalid_code');
-  const old = await db.prepare("SELECT * FROM tree_links WHERE viewer_tree = ?1 AND viewer_person = ?2 AND source_tree = ?3").bind(treeId, personId, c.tree_id).first();
-  if (old && old.status !== 'revoked' && (await getMembership(db, treeId, old.requested_by))) return fail('forbidden');
   if (old) await db.prepare('DELETE FROM link_access WHERE link_id = ?1').bind(old.id).run();
   const id = newId();
   await db.batch([
