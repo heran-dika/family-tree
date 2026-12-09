@@ -1,0 +1,1 @@
+CREATE TABLE link_copies (id TEXT PRIMARY KEY, link_id TEXT NOT NULL, account_id TEXT NOT NULL, person_ids TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')));

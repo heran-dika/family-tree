@@ -25,7 +25,7 @@ import { applyDirect } from './apply.js';
 import { decideChange, listProposals, submitChange } from './approvals.js';
 import { accessCodeStatus, createAccessCode, decideJoinRequest, listJoinRequests, lookupAccessCode, myJoinRequests, myRejectedRequests, requestJoin, revokeAccessCode } from './access.js';
 import { forTree } from './db.js';
-import { createLinkCode, listLinks, decideAccess, decideLink, readLinked, requestAccess, requestLink } from './links.js';
+import { requestCopy, decideCopy, peekLinkCode, createLinkCode, listLinks, decideAccess, decideLink, readLinked, requestAccess, requestLink } from './links.js';
 import { createGuest, guestLogin, reissueGuest } from './guest.js';
 import { listMembers, removeMember, setMemberRole, touchSeen } from './members.js';
 import { findDuplicates } from './duplicates.js';
@@ -67,6 +67,9 @@ async function body(request) {
 
 // Tabel rute: [pola, metode yang diizinkan, nama]. Pola berisi segmen setelah /api.
 const ROUTES = [
+  [/^links\/([^/]+)\/copy$/, ['POST'], 'linkcopy'],
+  [/^copies\/([^/]+)$/, ['POST'], 'linkcopyd'],
+  [/^trees\/([^/]+)\/link-peek$/, ['POST'], 'linkpeek'],
   [/^trees\/([^/]+)\/link-codes$/, ['POST'], 'linkcode'],
   [/^trees\/([^/]+)\/links$/, ['GET', 'POST'], 'linknew'],
   [/^links\/([^/]+)$/, ['GET', 'POST'], 'link'],
@@ -141,6 +144,9 @@ export async function handleApi(request, env, { now = new Date() } = {}) {
     if (hit.name === 'link' && method === 'GET') return reply(await readLinked(db, { linkId: id, accountId: me.id, now }));
     const b = await needBody();
     if (b.bad) return json({ ok: false, code: b.bad }, b.status);
+    if (hit.name === 'linkpeek') return reply(await peekLinkCode(db, { code: b.v.code, now }));
+    if (hit.name === 'linkcopy') return reply(await requestCopy(db, { linkId: id, actorId: me.id, personIds: b.v.personIds }));
+    if (hit.name === 'linkcopyd') return reply(await decideCopy(db, { copyId: id, actorId: me.id, action: b.v.action }));
     const base = { linkId: id, actorId: me.id, action: b.v.action };
     if (hit.name === 'linknew') return reply(await requestLink(db, { treeId: id, actorId: me.id, personId: b.v.personId, code: b.v.code, now }));
     if (hit.name === 'linkcode') return reply(await createLinkCode(db, { treeId: id, actorId: me.id, personId: b.v.personId, now }));

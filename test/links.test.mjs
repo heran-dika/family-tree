@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { fakeD1, MIGRATIONS } from './helpers/d1.mjs';
-import { requestLink, decideLink, requestAccess, decideAccess, readLinked, listLinks, createLinkCode } from '../src/links.js';
+import { requestLink, decideLink, requestAccess, decideAccess, readLinked, listLinks, createLinkCode, requestCopy, decideCopy } from '../src/links.js';
 
 test('sambungan: n+1 dari kartu fokus, 24 jam penuh', async () => {
   const s = new DatabaseSync(':memory:');
@@ -35,6 +35,15 @@ test('sambungan: n+1 dari kartu fokus, 24 jam penuh', async () => {
   assert.equal((await decideAccess(db, { linkId, actorId: 'io', accountId: 'x', action: 'approve' })).ok, false);
   assert.equal((await listLinks(db, { treeId: 'S', actorId: 'so' })).inbox.length, 1);
   assert.equal((await listLinks(db, { treeId: 'I', actorId: 'x' })).links[0].access, 'pending');
+  assert.equal((await requestCopy(db, { linkId, actorId: 'io', personIds: ['cucu'] })).ok, false);
+  await requestCopy(db, { linkId, actorId: 'io', personIds: ['saleh', 'zaw', 'yun', 'cucu'] });
+  const box = (await listLinks(db, { treeId: 'S', actorId: 'so' })).inbox.find((x) => x.copyId);
+  assert.equal((await decideCopy(db, { copyId: box.copyId, actorId: 'io', action: 'approve' })).ok, false);
+  assert.equal((await decideCopy(db, { copyId: box.copyId, actorId: 'so', action: 'approve' })).copied, 3);
+  const got = s.prepare("SELECT display_name, birth_date FROM people WHERE tree_id = 'I' ORDER BY display_name").all();
+  assert.deepEqual(got.map((p) => p.display_name), ['herI', 'saleh', 'yun', 'zaw']);
+  assert.equal(got.find((p) => p.display_name === 'yun').birth_date, '1960');
+  assert.equal(s.prepare("SELECT count(*) n FROM parent_child_edges WHERE tree_id = 'I'").get().n, 3);
   const t0 = new Date('2026-12-08T00:00:00Z');
   await decideAccess(db, { linkId, actorId: 'so', accountId: 'x', action: 'approve', now: t0 });
   assert.equal((await names(new Date('2026-12-08T23:59:00Z'))).length, 5);

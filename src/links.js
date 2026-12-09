@@ -102,7 +102,9 @@ export async function readLinked(db, { linkId, accountId, now = new Date() }) {
     pairs = pairs.filter((p) => parents.has(p.person_a) && parents.has(p.person_b));
   }
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
+  const done = await db.prepare("SELECT person_ids FROM link_copies WHERE link_id = ?1 AND status = 'approved'").bind(linkId).all();
   return {
+    copied: done.results.flatMap((r) => JSON.parse(r.person_ids)),
     ok: true, full: !!grant, expiresAt: grant?.expires_at ?? null,
     people: people.filter((p) => keep.has(p.id)).map((p) => ({
       ...pick(p, ['id', 'display_name', 'gender', 'is_deceased']),
@@ -129,5 +131,80 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
       JOIN family_trees t ON t.id = l.viewer_tree WHERE l.source_tree = ?1 AND l.status = 'pending'
     UNION ALL SELECT l.id, a.account_id, c.email FROM link_access a JOIN tree_links l ON l.id = a.link_id
       LEFT JOIN accounts c ON c.id = a.account_id WHERE l.source_tree = ?1 AND l.status = 'active' AND a.status = 'pending'`, treeId);
+  if (m.role === 'owner') {
+    const rows = await all(`SELECT k.id AS copyId, t.name AS who, (SELECT group_concat(p.display_name, ', ') FROM people p WHERE p.id IN (SELECT value FROM json_each(k.person_ids))) AS names
+      FROM link_copies k JOIN tree_links l ON l.id = k.link_id JOIN family_trees t ON t.id = l.viewer_tree WHERE l.source_tree = ?1 AND l.status = 'active' AND k.status = 'pending'`, treeId);
+    inbox.push(...rows);
+  }
   return { ok: true, links, inbox };
+}
+
+export async function peekLinkCode(db, { code, now = new Date() }) {
+  const c = await db.prepare('SELECT p.display_name AS name FROM link_codes k JOIN people p ON p.id = k.person_id WHERE k.code_hash = ?1 AND k.used = 0 AND k.expires_at > ?2')
+    .bind(await sha256Hex(String(code ?? '').trim().toUpperCase()), sqlTime(now)).first();
+  return c ? { ok: true, name: c.name } : fail('invalid_code');
+}
+
+// Salin kartu: permanen. Hanya dari tampilan dasar (ortu + saudara), tahun saja.
+async function baseView(db, l) {
+  const t = forTree(db, l.source_tree);
+  const edges = await t.all('SELECT * FROM parent_child_edges WHERE tree_id = ?1');
+  const parents = new Set(edges.filter((e) => e.child_id === l.source_person).map((e) => e.parent_id));
+  const kids = new Set([l.source_person, ...edges.filter((e) => parents.has(e.parent_id)).map((e) => e.child_id)]);
+  const people = (await t.all('SELECT * FROM people WHERE tree_id = ?1 AND archived_at IS NULL')).filter((p) => parents.has(p.id) || kids.has(p.id));
+  const pairs = (await t.all('SELECT * FROM partnerships WHERE tree_id = ?1')).filter((s) => !s.archived_at && parents.has(s.person_a) && parents.has(s.person_b));
+  return { people, edges: edges.filter((e) => parents.has(e.parent_id) && kids.has(e.child_id)), pairs };
+}
+
+export async function requestCopy(db, { linkId, actorId, personIds }) {
+  const l = await getLink(db, linkId);
+  if (!l || l.status !== 'active' || !(await isOwner(db, l.viewer_tree, actorId))) return fail('forbidden');
+  const allowed = new Set((await baseView(db, l)).people.map((p) => p.id).filter((i) => i !== l.source_person));
+  const ids = [...new Set(Array.isArray(personIds) ? personIds : [])].filter((i) => allowed.has(i));
+  if (!ids.length) return fail('person_not_found');
+  await db.batch([
+    db.prepare("DELETE FROM link_copies WHERE link_id = ?1 AND status = 'pending'").bind(linkId),
+    db.prepare('INSERT INTO link_copies (id, link_id, account_id, person_ids) VALUES (?1,?2,?3,?4)').bind(newId(), linkId, actorId, JSON.stringify(ids)),
+    log(db, l.source_tree, actorId, 'link.copy_request', linkId),
+  ]);
+  return { ok: true };
+}
+
+export async function decideCopy(db, { copyId, actorId, action }) {
+  const k = await db.prepare("SELECT * FROM link_copies WHERE id = ?1 AND status = 'pending'").bind(copyId).first();
+  const l = k && (await getLink(db, k.link_id));
+  if (!l || l.status !== 'active' || !(await isOwner(db, l.source_tree, actorId))) return fail('forbidden');
+  if (!['approve', 'reject'].includes(action)) return fail('invalid_action');
+  const q = [db.prepare('UPDATE link_copies SET status = ?2 WHERE id = ?1').bind(copyId, action === 'approve' ? 'approved' : 'rejected')];
+  let copied = 0;
+  if (action === 'approve') {
+    const v = await baseView(db, l);
+    const want = new Set(JSON.parse(k.person_ids));
+    const mine = await forTree(db, l.viewer_tree).all('SELECT * FROM people WHERE tree_id = ?1 AND archived_at IS NULL');
+    const year = (d) => d?.slice(0, 4) ?? null;
+    const clash = (a, b) => a && b && a !== b;
+    const map = new Map([[l.source_person, l.viewer_person]]);
+    for (const p of v.people.filter((p) => want.has(p.id))) {
+      // nama sama persis dan tidak bertentangan: pakai kartu yang sudah ada, jangan dobel
+      const hit = mine.find((m) => m.id !== l.viewer_person && m.display_name.trim() === p.display_name.trim() && !clash(m.gender, p.gender) && !clash(year(m.birth_date), year(p.birth_date)));
+      if (hit) { map.set(p.id, hit.id); continue; }
+      const id = newId();
+      map.set(p.id, id);
+      copied += 1;
+      q.push(db.prepare('INSERT INTO people (id, tree_id, created_by, display_name, gender, birth_date, birth_precision, death_date, death_precision, is_deceased) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)')
+        .bind(id, l.viewer_tree, k.account_id, p.display_name, p.gender, year(p.birth_date), p.birth_date ? 'year' : 'unknown', year(p.death_date), p.death_date ? 'year' : 'unknown', p.is_deceased ?? 0));
+    }
+    for (const e of v.edges) {
+      const a = map.get(e.parent_id), b = map.get(e.child_id);
+      if (a && b) q.push(db.prepare('INSERT OR IGNORE INTO parent_child_edges (id, tree_id, parent_id, child_id, relation_type, custom_label, parent_role) VALUES (?1,?2,?3,?4,?5,?6,?7)')
+        .bind(newId(), l.viewer_tree, a, b, e.relation_type, e.custom_label, e.parent_role));
+    }
+    for (const s of v.pairs) {
+      const a = map.get(s.person_a), b = map.get(s.person_b);
+      if (a && b) q.push(db.prepare('INSERT INTO partnerships (id, tree_id, person_a, person_b, status) SELECT ?1,?2,?3,?4,?5 WHERE NOT EXISTS (SELECT 1 FROM partnerships WHERE tree_id = ?2 AND ((person_a = ?3 AND person_b = ?4) OR (person_a = ?4 AND person_b = ?3)))')
+        .bind(newId(), l.viewer_tree, a, b, s.status));
+    }
+  }
+  await db.batch([...q, log(db, l.source_tree, actorId, `link.copy_${action}`, l.id)]);
+  return { ok: true, copied };
 }
