@@ -42,7 +42,7 @@ test('sambungan: n+1 dari kartu fokus, 24 jam penuh', async () => {
   assert.equal((await decideCopy(db, { copyId: box.copyId, actorId: 'so', action: 'approve' })).copied, 3);
   const got = s.prepare("SELECT display_name, birth_date FROM people WHERE tree_id = 'I' ORDER BY display_name").all();
   assert.deepEqual(got.map((p) => p.display_name), ['herI', 'saleh', 'yun', 'zaw']);
-  assert.equal(got.find((p) => p.display_name === 'yun').birth_date, '1960');
+  assert.equal(got.find((p) => p.display_name === 'yun').birth_date, '1960-06-19');
   assert.equal(s.prepare("SELECT count(*) n FROM parent_child_edges WHERE tree_id = 'I'").get().n, 3);
   const t0 = new Date('2026-12-08T00:00:00Z');
   await decideAccess(db, { linkId, actorId: 'so', accountId: 'x', action: 'approve', now: t0 });

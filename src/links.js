@@ -145,7 +145,7 @@ export async function peekLinkCode(db, { code, now = new Date() }) {
   return c ? { ok: true, name: c.name } : fail('invalid_code');
 }
 
-// Salin kartu: permanen. Hanya dari tampilan dasar (ortu + saudara), tahun saja.
+// Salin kartu: permanen. Hanya orang di tampilan dasar (ortu + saudara), datanya lengkap setelah disetujui Owner sumber.
 async function baseView(db, l) {
   const t = forTree(db, l.source_tree);
   const edges = await t.all('SELECT * FROM parent_child_edges WHERE tree_id = ?1');
@@ -191,8 +191,8 @@ export async function decideCopy(db, { copyId, actorId, action }) {
       const id = newId();
       map.set(p.id, id);
       copied += 1;
-      q.push(db.prepare('INSERT INTO people (id, tree_id, created_by, display_name, gender, birth_date, birth_precision, death_date, death_precision, is_deceased) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)')
-        .bind(id, l.viewer_tree, k.account_id, p.display_name, p.gender, year(p.birth_date), p.birth_date ? 'year' : 'unknown', year(p.death_date), p.death_date ? 'year' : 'unknown', p.is_deceased ?? 0));
+      q.push(db.prepare('INSERT INTO people (id, tree_id, created_by, display_name, gender, birth_date, birth_precision, death_date, death_precision, is_deceased, birth_visibility, source_note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)')
+        .bind(id, l.viewer_tree, k.account_id, p.display_name, p.gender, p.birth_date, p.birth_precision, p.death_date, p.death_precision, p.is_deceased, p.birth_visibility, p.source_note));
     }
     for (const e of v.edges) {
       const a = map.get(e.parent_id), b = map.get(e.child_id);
