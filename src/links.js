@@ -107,9 +107,10 @@ export async function readLinked(db, { linkId, accountId, now = new Date() }) {
     const sibs = live.filter((e) => parents.has(e.parent_id)).map((e) => e.child_id);
     const kids = new Set([l.source_person, ...sibs]);
     const grand = live.filter((e) => kids.has(e.parent_id)).map((e) => e.child_id);
-    keep = new Set([...parents, ...kids, ...grand].filter((id) => keep.has(id)));
+    const sp = lastSpouse(pairs, l.source_person);
+    keep = new Set([...parents, ...kids, ...grand, ...(sp ? [sp] : [])].filter((id) => keep.has(id)));
     edges = edges.filter((e) => (parents.has(e.parent_id) && kids.has(e.child_id)) || kids.has(e.parent_id));
-    pairs = pairs.filter((p) => parents.has(p.person_a) && parents.has(p.person_b));
+    pairs = pairs.filter((p) => (parents.has(p.person_a) && parents.has(p.person_b)) || (sp && (p.person_a === l.source_person || p.person_b === l.source_person) && (p.person_a === sp || p.person_b === sp)));
   }
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
   const done = await db.prepare("SELECT person_ids FROM link_copies WHERE link_id = ?1 AND status = 'approved'").bind(linkId).all();
@@ -144,7 +145,7 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
   const granted = mineRows.filter((r) => r.status === 'approved');
   let incoming = [], history = [];
   if (m.role === 'owner') {
-    inbox.push(...(await all(`SELECT l.id AS linkId, t.name AS who FROM tree_links l JOIN family_trees t ON t.id = l.viewer_tree WHERE l.source_tree = ?1 AND l.status = 'pending'`, treeId)));
+    inbox.push(...(await all(`SELECT l.id AS linkId, t.name AS who, p.display_name AS person, c.email AS byWho FROM tree_links l JOIN family_trees t ON t.id = l.viewer_tree LEFT JOIN people p ON p.id = l.source_person LEFT JOIN accounts c ON c.id = l.requested_by WHERE l.source_tree = ?1 AND l.status = 'pending'`, treeId)));
     try {
       inbox.push(...(await all(`SELECT k.id AS copyId, t.name AS who, (SELECT group_concat(p.display_name, ', ') FROM people p WHERE p.id IN (SELECT value FROM json_each(k.person_ids))) AS names
       FROM link_copies k JOIN tree_links l ON l.id = k.link_id JOIN family_trees t ON t.id = l.viewer_tree WHERE l.source_tree = ?1 AND l.status = 'active' AND k.status = 'pending'`, treeId)));
@@ -163,14 +164,22 @@ export async function peekLinkCode(db, { code, now = new Date() }) {
 }
 
 // Salin kartu: permanen. Hanya orang di tampilan dasar (ortu + saudara), datanya lengkap setelah disetujui Owner sumber.
+// pasangan terakhir (yang paling baru dicatat) dari orang penghubung
+function lastSpouse(pairs, id) {
+  const mine = pairs.filter((p) => !p.archived_at && (p.person_a === id || p.person_b === id)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  return mine.length ? (mine[0].person_a === id ? mine[0].person_b : mine[0].person_a) : null;
+}
+
 async function baseView(db, l) {
   const t = forTree(db, l.source_tree);
   const edges = await t.all('SELECT * FROM parent_child_edges WHERE tree_id = ?1');
   const parents = new Set(edges.filter((e) => e.child_id === l.source_person).map((e) => e.parent_id));
   const kids = new Set([l.source_person, ...edges.filter((e) => parents.has(e.parent_id)).map((e) => e.child_id)]);
   const down = new Set(edges.filter((e) => kids.has(e.parent_id)).map((e) => e.child_id));
-  const people = (await t.all('SELECT * FROM people WHERE tree_id = ?1 AND archived_at IS NULL')).filter((p) => parents.has(p.id) || kids.has(p.id) || down.has(p.id));
-  const pairs = (await t.all('SELECT * FROM partnerships WHERE tree_id = ?1')).filter((s) => !s.archived_at && parents.has(s.person_a) && parents.has(s.person_b));
+  const all = (await t.all('SELECT * FROM partnerships WHERE tree_id = ?1')).filter((s) => !s.archived_at);
+  const sp = lastSpouse(all, l.source_person);
+  const people = (await t.all('SELECT * FROM people WHERE tree_id = ?1 AND archived_at IS NULL')).filter((p) => parents.has(p.id) || kids.has(p.id) || down.has(p.id) || p.id === sp);
+  const pairs = all.filter((s) => (parents.has(s.person_a) && parents.has(s.person_b)) || (sp && [s.person_a, s.person_b].includes(sp) && [s.person_a, s.person_b].includes(l.source_person)));
   return { people, edges: edges.filter((e) => (parents.has(e.parent_id) && kids.has(e.child_id)) || kids.has(e.parent_id)), pairs };
 }
 

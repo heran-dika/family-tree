@@ -18,6 +18,8 @@ test('sambungan: n+1 dari kartu fokus, 24 jam penuh', async () => {
   person('I', 'herI');
   for (const p of ['saleh', 'zaw', 'her', 'yun', 'cucu']) person('S', p);
   const edge = (a, b) => s.prepare("INSERT INTO parent_child_edges (id, tree_id, parent_id, child_id, relation_type) VALUES (?,'S',?,?,'biological')").run(a + b, a, b);
+  person('S', 'suami'); person('S', 'suami0');
+  s.exec("INSERT INTO partnerships (id, tree_id, person_a, person_b, status, created_at) VALUES ('p0','S','her','suami0','divorced','2020-01-01'),('p1','S','her','suami','married','2024-01-01')");
   edge('saleh', 'her'); edge('zaw', 'her'); edge('saleh', 'yun'); edge('yun', 'cucu');
   const { code } = await createLinkCode(db, { treeId: 'S', actorId: 'so', personId: 'her' });
   const ask = { treeId: 'I', actorId: 'io', personId: 'herI', code };
@@ -32,7 +34,7 @@ test('sambungan: n+1 dari kartu fokus, 24 jam penuh', async () => {
   await requestAccess(db, { linkId, actorId: 'x' });
   assert.equal((await decideAccess(db, { linkId, actorId: 'so', accountId: 'x', action: 'base' })).ok, false);
   await decideAccess(db, { linkId, actorId: 'io', accountId: 'x', action: 'base' });
-  assert.deepEqual(await names(), ['cucu', 'her', 'saleh', 'yun', 'zaw']);
+  assert.deepEqual(await names(), ['cucu', 'her', 'saleh', 'suami', 'yun', 'zaw']); // pasangan terakhir ikut, yang lama tidak
   s.exec("INSERT INTO people (id, tree_id, display_name) VALUES ('buyut','S','buyut')");
   s.exec("INSERT INTO parent_child_edges (id, tree_id, parent_id, child_id, relation_type) VALUES ('bs','S','buyut','saleh','biological')");
   const yun = async (now) => (await readLinked(db, { linkId, accountId: 'x', now })).people.find((p) => p.id === 'yun');
@@ -51,8 +53,8 @@ test('sambungan: n+1 dari kartu fokus, 24 jam penuh', async () => {
   assert.equal((await listLinks(db, { treeId: 'I', actorId: 'io' })).inbox.length, 1);
   const t0 = new Date('2026-12-08T00:00:00Z');
   await decideAccess(db, { linkId, actorId: 'io', accountId: 'x', action: 'full', now: t0 });
-  assert.equal((await names(new Date('2026-12-08T23:59:00Z'))).length, 6);
-  assert.equal((await names(new Date('2026-12-09T00:01:00Z'))).length, 5);
+  assert.equal((await names(new Date('2026-12-08T23:59:00Z'))).length, 8);
+  assert.equal((await names(new Date('2026-12-09T00:01:00Z'))).length, 6);
   assert.ok((await listLinks(db, { treeId: 'S', actorId: 'so' })).history.length >= 2);
   s.exec("UPDATE memberships SET status = 'removed' WHERE tree_id = 'I' AND account_id = 'io'"); // X keluar
   assert.equal(await names(), undefined);
