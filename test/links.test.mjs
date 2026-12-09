@@ -75,3 +75,16 @@ test('kode tidak hangus kalau ditolak; pengajuan ulang oleh X mengganti yang men
   assert.equal((await requestLink(db, { treeId: 'I', actorId: 'other', personId: 'h1', code: spare })).code, 'exists');
   assert.equal((await requestLink(db, { treeId: 'I', actorId: 'io', personId: 'h1', code: spare })).ok, true); // kode tidak hangus oleh penolakan
 });
+
+test('daftar tetap jalan walau tabel link_copies belum ada', async () => {
+  const s = new DatabaseSync(':memory:');
+  for (const m of MIGRATIONS.filter((x) => x !== '0018_link_copies')) s.exec(readFileSync(new URL(`../migrations/${m}.sql`, import.meta.url), 'utf8'));
+  s.exec('PRAGMA foreign_keys = OFF');
+  const db = fakeD1(s);
+  s.prepare("INSERT INTO memberships (tree_id, account_id, role, status) VALUES ('S','so','owner','active')").run();
+  s.prepare("INSERT INTO family_trees (id, name, created_by) VALUES ('I','I','x'),('S','S','x')").run();
+  s.prepare("INSERT INTO tree_links (id, viewer_tree, viewer_person, source_tree, source_person, requested_by) VALUES ('L','I','a','S','b','io')").run();
+  const r = await listLinks(db, { treeId: 'S', actorId: 'so' });
+  assert.equal(r.ok, true);
+  assert.equal(r.inbox.filter((x) => x.linkId === 'L').length, 1);
+});

@@ -145,8 +145,10 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
   let incoming = [], history = [];
   if (m.role === 'owner') {
     inbox.push(...(await all(`SELECT l.id AS linkId, t.name AS who FROM tree_links l JOIN family_trees t ON t.id = l.viewer_tree WHERE l.source_tree = ?1 AND l.status = 'pending'`, treeId)));
-    inbox.push(...(await all(`SELECT k.id AS copyId, t.name AS who, (SELECT group_concat(p.display_name, ', ') FROM people p WHERE p.id IN (SELECT value FROM json_each(k.person_ids))) AS names
+    try {
+      inbox.push(...(await all(`SELECT k.id AS copyId, t.name AS who, (SELECT group_concat(p.display_name, ', ') FROM people p WHERE p.id IN (SELECT value FROM json_each(k.person_ids))) AS names
       FROM link_copies k JOIN tree_links l ON l.id = k.link_id JOIN family_trees t ON t.id = l.viewer_tree WHERE l.source_tree = ?1 AND l.status = 'active' AND k.status = 'pending'`, treeId)));
+    } catch { /* tabel link_copies belum ada: jangan matikan seluruh daftar */ }
     incoming = await all(`SELECT l.id, t.name AS viewerName FROM tree_links l JOIN family_trees t ON t.id = l.viewer_tree WHERE l.source_tree = ?1 AND l.status = 'active'`, treeId);
     history = await all(`SELECT c.email AS who, b.email AS byWho, e.action, e.created_at AS at FROM audit_events e JOIN accounts c ON c.id = e.target_id LEFT JOIN accounts b ON b.id = e.actor_id
       WHERE e.tree_id = ?1 AND e.action LIKE 'link.grant%' ORDER BY e.created_at DESC LIMIT 30`, treeId);
