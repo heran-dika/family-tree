@@ -959,8 +959,8 @@ async function reload(){const r=await http('/api/trees/'+S.tid);if(r.status!==20
 // usulan pending dari server digambar sebagai kartu hantu (flag pend). Hanya create yang digambar; edit/arsip/hapus cukup di tab Approval.
 async function loadSv(){S.sv=[];if(S.role!=='viewer'){try{const r=await http('/api/trees/'+S.tid+'/proposals');if(r.status===200&&Array.isArray(r.j.proposals))S.sv=r.j.proposals;}catch(x){}}ghosts();await loadLinks();}
 // sambungan pohon: orang dari pohon lain ditumpangkan ke data diagram (flag x), hanya baca
-async function loadLinks(){const tid=S.tid;S.lk=[];S.inbox=[];S.lg2=[];S.inc=[];S.hist=[];try{const r=await http('/api/trees/'+tid+'/links');if(r.status===200){S.lk=r.j.links;S.wt=r.j.waiting||[];S.inbox=r.j.inbox;S.lg2=r.j.granted;S.inc=r.j.incoming;S.hist=r.j.history;
-for(const l of S.hideX?[]:S.lk){const d=await http('/api/links/'+l.id);if(d.status!==200||S.tid!==tid)continue;const m=i=>i===l.sourcePerson?l.viewerPerson:i;l.until=d.j.expiresAt;
+async function loadLinks(){const tid=S.tid;S.lk=[];S.inbox=[];S.lg2=[];S.inc=[];S.hist=[];try{const r=await http('/api/trees/'+tid+'/links');if(r.status!==200)toast(L2('Sambungan gagal dimuat','Links failed to load')+' ('+r.status+' '+((r.j&&(r.j.code||r.j.error))||'')+')');if(r.status===200){S.lk=r.j.links;S.wt=r.j.waiting||[];S.inbox=r.j.inbox;S.lg2=r.j.granted;S.inc=r.j.incoming;S.hist=r.j.history;
+for(const l of S.hideX?[]:S.lk){const d=await http('/api/links/'+l.id);if(d.status!==200&&d.status!==403)toast(L2('Sambungan gagal dimuat','Links failed to load')+' ('+d.status+' '+((d.j&&(d.j.code||d.j.error))||'')+')');if(d.status!==200||S.tid!==tid)continue;const m=i=>i===l.sourcePerson?l.viewerPerson:i;l.until=d.j.expiresAt;
 // identik (nama persis sama; tahun lahir dan gender tidak bertentangan): tampilkan versi pohon lain di tempat kartu sendiri
 const same={},clash=(a,b)=>a&&b&&a!==b;
 d.j.people.forEach(p=>{const f={n:p.display_name,y:p.birth_year||'',w:p.death_year||'',dd:p.is_deceased?1:0,g:p.gender==='male'?'L':p.gender==='female'?'P':'',c:1,x:l.id};
