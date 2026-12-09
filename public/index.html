@@ -1030,7 +1030,7 @@ async function refreshTrees(){let r;try{r=await http('/api/trees');}catch(x){S.l
 const rdIds=()=>{try{return JSON.parse(localStorage.getItem('ft.rd')||'[]');}catch(x){return[];}};
 async function openTree(id){
 try{const r=await http('/api/trees/'+id);if(r.status!==200){toast(ERR[r.j.code]||'Gagal membuka pohon');return;}
-adopt(r.j);await loadSv();const lf=lsGet(lastKey(id));S.focus=lf&&S.people[lf]?lf:(S.me&&S.people[S.me]?S.me:Object.keys(S.people)[0]);S.anchor=S.focus;S.tog.clear();S.up=0;S.path=false;S.hint=null;S.z=1;S.sel=null;S.form=null;S.ui=null;lw=0;S.code=null;if(!LAT&&S.acc)lsSet(ltKey(),id);hdr();tab('pohon');mg();if(!LAT&&S.role==='contributor'&&!lsGet(welKey(id)))location.href=latUrl('awal',id);}
+adopt(r.j);await loadSv();const lf=lsGet(lastKey(id));S.focus=lf&&S.people[lf]?lf:(S.me&&S.people[S.me]?S.me:Object.keys(S.people)[0]);{const k=(S.lk||[]).find(l=>S.people[l.viewerPerson]&&!lsGet('ft.lf.'+l.id));if(k&&!S.hideX){lsSet('ft.lf.'+k.id,'1');S.focus=k.viewerPerson;}}S.anchor=S.focus;S.tog.clear();S.up=0;S.path=false;S.hint=null;S.z=1;S.sel=null;S.form=null;S.ui=null;lw=0;S.code=null;if(!LAT&&S.acc)lsSet(ltKey(),id);hdr();tab('pohon');mg();if(!LAT&&S.role==='contributor'&&!lsGet(welKey(id)))location.href=latUrl('awal',id);}
 catch(x){toast('Tidak bisa terhubung ke server');}}
 const lastKey=t=>'ft.last.'+(S.acc?(S.acc.id||S.acc.email):'')+'.'+t;
 const JK='ft.join',CODE_RE=/^[A-Za-z0-9_-]{20,200}$/;
