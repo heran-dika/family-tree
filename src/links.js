@@ -74,7 +74,7 @@ export async function decideLink(db, { linkId, actorId, action }) {
   if (!allowed) return fail('forbidden');
   const q = [db.prepare('UPDATE tree_links SET status = ?2 WHERE id = ?1').bind(linkId, action === 'approve' ? 'active' : 'revoked')];
   if (action === 'revoke') q.push(db.prepare('DELETE FROM link_access WHERE link_id = ?1').bind(linkId));
-  await db.batch([...q, log(db, l.source_tree, actorId, `link.${action}`, linkId)]);
+  await db.batch([...q, log(db, l.source_tree, actorId, action === 'revoke' && l.status === 'pending' ? 'link.reject' : `link.${action}`, linkId)]);
   return { ok: true };
 }
 
@@ -106,7 +106,7 @@ export async function decideAccess(db, { linkId, actorId, accountId, action, now
   await db.batch([
     db.prepare(`INSERT INTO link_access (id, link_id, account_id, status, expires_at) VALUES (?1,?2,?3,?4,?5)
       ON CONFLICT (link_id, account_id) DO UPDATE SET status = ?4, expires_at = ?5`).bind(newId(), linkId, target, status, until),
-    log(db, m.otherTree, actorId, `link.grant_${action}`, target),
+    log(db, m.otherTree, actorId, `link.grant_${action}`, `${linkId}:${target}`),
   ]);
   return { ok: true, expiresAt: until };
 }
@@ -198,14 +198,26 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
         FROM link_copies k JOIN tree_links l ON l.id = k.link_id JOIN family_trees t ON t.id = CASE WHEN EXISTS (SELECT 1 FROM memberships x WHERE x.tree_id = l.viewer_tree AND x.account_id = k.account_id) THEN l.viewer_tree ELSE l.source_tree END
         WHERE k.status = 'pending' AND l.status = 'active' AND (CASE WHEN EXISTS (SELECT 1 FROM memberships x WHERE x.tree_id = l.viewer_tree AND x.account_id = k.account_id) THEN l.source_tree ELSE l.viewer_tree END) = ?1`, treeId)));
     } catch { /* tabel link_copies belum ada: jangan matikan seluruh daftar */ }
-    history = await all(`SELECT c.email AS who, b.email AS byWho, e.action, e.created_at AS at FROM audit_events e JOIN accounts c ON c.id = e.target_id LEFT JOIN accounts b ON b.id = e.actor_id
+    history = await all(`SELECT c.email AS who, b.email AS byWho, e.action, e.created_at AS at FROM audit_events e JOIN accounts c ON c.id = substr(e.target_id, instr(e.target_id, ':') + 1) LEFT JOIN accounts b ON b.id = e.actor_id
       WHERE e.tree_id = ?1 AND e.action LIKE 'link.grant%' ORDER BY e.created_at DESC LIMIT 30`, treeId);
     codes = await all(`SELECT p.display_name AS person, k.used, k.expires_at AS until,
       (SELECT created_at FROM audit_events WHERE tree_id = ?1 AND action = 'link.code_create' AND target_id = k.code_hash) AS at,
       (SELECT COALESCE(c.display_name, c.email) FROM audit_events e JOIN accounts c ON c.id = e.actor_id WHERE e.tree_id = ?1 AND e.action = 'link.code_use' AND e.target_id = k.code_hash) AS byWho
       FROM link_codes k JOIN people p ON p.id = k.person_id WHERE k.tree_id = ?1 ORDER BY k.expires_at DESC LIMIT 20`, treeId);
   }
-  return { ok: true, codes, links, waiting, inbox, granted, incoming: [], history };
+  const logs = [], past = [];
+  if (ownerMe) {
+    const rowsAll = await all(`SELECT l.id, l.status, vt.name AS vname, st.name AS sname, l.viewer_tree, l.source_tree FROM tree_links l JOIN family_trees vt ON vt.id = l.viewer_tree JOIN family_trees st ON st.id = l.source_tree
+      WHERE l.viewer_tree = ?1 OR l.source_tree = ?1`, treeId);
+    for (const l of rowsAll) {
+      if (l.status === 'revoked') past.push({ id: l.id, sourceName: l.viewer_tree === treeId ? l.sname : l.vname });
+      const ev = await all(`SELECT COALESCE(c.email, c.display_name) AS who, e.action, e.created_at AS at, substr(e.target_id, instr(e.target_id, ':') + 1) AS target,
+        EXISTS (SELECT 1 FROM memberships x WHERE x.tree_id = ?4 AND x.account_id = e.actor_id AND x.role = 'owner') AS mine
+        FROM audit_events e LEFT JOIN accounts c ON c.id = e.actor_id WHERE e.tree_id IN (?1, ?2) AND (e.target_id = ?3 OR e.target_id LIKE ?3 || ':%') ORDER BY e.created_at DESC LIMIT 50`, l.viewer_tree, l.source_tree, l.id, treeId);
+      logs.push(...ev.map((e) => ({ linkId: l.id, name: l.viewer_tree === treeId ? l.sname : l.vname, self: e.action.startsWith('link.grant') && e.mine && e.target === actorId ? 1 : 0, who: e.who, action: e.action, at: e.at, mine: e.mine })));
+    }
+  }
+  return { ok: true, logs, past, codes, links, waiting, inbox, granted, incoming: [], history };
 }
 
 // Salin kartu: permanen, data lengkap, hanya orang di tampilan dasar pohon lawan. Diajukan Owner pohon tujuan, disetujui Owner pohon asal data.
