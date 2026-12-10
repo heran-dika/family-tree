@@ -21,7 +21,7 @@ async function sideOf(db, l, acc) {
   return side;
 }
 const mineOf = (l, side) => (side === 'v' ? { tree: l.viewer_tree, person: l.viewer_person, otherTree: l.source_tree, otherPerson: l.source_person } : { tree: l.source_tree, person: l.source_person, otherTree: l.viewer_tree, otherPerson: l.viewer_person });
-const isGrantor = async (db, l, side, acc) => (side === 'v' ? l.requested_by === acc : (await owners(db, l.source_tree)).includes(acc));
+const isGrantor = async (db, l, side, acc) => (await owners(db, side === 'v' ? l.viewer_tree : l.source_tree)).includes(acc);
 
 export async function createLinkCode(db, { treeId, actorId, personId, now = new Date() }) {
   if (!(await isOwner(db, treeId, actorId))) return fail('forbidden');
@@ -29,6 +29,7 @@ export async function createLinkCode(db, { treeId, actorId, personId, now = new 
   const code = crypto.randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase();
   await db.prepare('INSERT INTO link_codes (code_hash, tree_id, person_id, expires_at) VALUES (?1,?2,?3,?4)')
     .bind(await sha256Hex(code), treeId, personId, sqlTime(new Date(now.getTime() + 7 * DAY))).run();
+  await db.batch([log(db, treeId, actorId, 'link.code_create', await sha256Hex(code))]);
   return { ok: true, code };
 }
 
@@ -57,6 +58,7 @@ export async function requestLink(db, { treeId, actorId, personId, code, now = n
       ON CONFLICT (viewer_tree, viewer_person, source_tree) DO UPDATE SET source_person = ?5, status = 'pending', requested_by = ?6 WHERE tree_links.status = 'revoked'`)
       .bind(id, treeId, personId, c.tree_id, c.person_id, actorId),
     log(db, c.tree_id, actorId, 'link.request', id),
+    log(db, c.tree_id, actorId, 'link.code_use', hash),
   ]);
   return { ok: true };
 }
@@ -111,7 +113,7 @@ export async function decideAccess(db, { linkId, actorId, accountId, action, now
 
 // pasangan terakhir (paling baru dicatat) dari orang penghubung
 function lastSpouse(pairs, id) {
-  const mine = pairs.filter((p) => !p.archived_at && (p.person_a === id || p.person_b === id)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const mine = pairs.filter((p) => !p.archived_at && (p.person_a === id || p.person_b === id)).sort((a, b) => (a.status !== 'married') - (b.status !== 'married') || (b.start_year || 0) - (a.start_year || 0) || String(b.created_at).localeCompare(String(a.created_at)));
   return mine.length ? (mine[0].person_a === id ? mine[0].person_b : mine[0].person_a) : null;
 }
 
@@ -123,13 +125,16 @@ async function baseView(db, tree, person) {
   const parents = new Set(edges.filter((e) => e.child_id === person).map((e) => e.parent_id));
   const kids = new Set([person, ...edges.filter((e) => parents.has(e.parent_id)).map((e) => e.child_id)]);
   const down = new Set(edges.filter((e) => kids.has(e.parent_id)).map((e) => e.child_id));
-  const sp = lastSpouse(allPairs, person);
-  const keep = new Set([...parents, ...kids, ...down, ...(sp ? [sp] : [])]);
+  // pasangan terakhir setiap kartu yang tampil, supaya anak tetap punya kedua orang tuanya
+  const shown = new Set([...kids, ...down]);
+  const keep = new Set([...parents, ...shown, ...[...parents, ...shown].map((id) => lastSpouse(allPairs, id)).filter(Boolean)]);
   const people = await t.all('SELECT * FROM people WHERE tree_id = ?1 AND archived_at IS NULL');
+  const more = new Set(), hid = new Set(edges.filter((e) => shown.has(e.child_id) && !keep.has(e.parent_id)).map((e) => e.child_id));
+  for (const [a, b] of [...edges.map((e) => [e.parent_id, e.child_id]), ...allPairs.map((s) => [s.person_a, s.person_b])]) if (keep.has(a) !== keep.has(b)) more.add(keep.has(a) ? a : b);
   return {
-    people: people.filter((p) => keep.has(p.id)),
-    edges: edges.filter((e) => (parents.has(e.parent_id) && kids.has(e.child_id)) || kids.has(e.parent_id)),
-    pairs: allPairs.filter((s) => (parents.has(s.person_a) && parents.has(s.person_b)) || (sp && [s.person_a, s.person_b].includes(sp) && [s.person_a, s.person_b].includes(person))),
+    people: people.filter((p) => keep.has(p.id)).map((p) => ({ ...p, more: more.has(p.id), hid: hid.has(p.id) })),
+    edges: edges.filter((e) => shown.has(e.child_id) && keep.has(e.parent_id)),
+    pairs: allPairs.filter((s) => keep.has(s.person_a) && keep.has(s.person_b)),
   };
 }
 
@@ -141,7 +146,6 @@ export async function readLinked(db, { linkId, accountId, now = new Date() }) {
   const m = mineOf(l, side);
   const row = await db.prepare("SELECT expires_at FROM link_access WHERE link_id = ?1 AND account_id = ?2 AND status = 'approved'").bind(linkId, accountId).first();
   const holder = await isGrantor(db, l, side, accountId);
-  if (!holder && !row) return fail('forbidden');
   const grant = row?.expires_at > sqlTime(now) ? row : null;
   const t = forTree(db, m.otherTree);
   let people, edges, pairs;
@@ -156,7 +160,7 @@ export async function readLinked(db, { linkId, accountId, now = new Date() }) {
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
   return {
     ok: true, full: !!grant, expiresAt: grant?.expires_at ?? null, copied: done.results.flatMap((r) => JSON.parse(r.person_ids)), sourcePerson: m.otherPerson,
-    people: people.map((p) => ({ ...pick(p, ['id', 'display_name', 'gender', 'is_deceased']), birth_year: p.birth_date?.slice(0, 4) ?? null, death_year: p.death_date?.slice(0, 4) ?? null })),
+    people: people.map((p) => ({ ...pick(p, ['id', 'display_name', 'gender', 'is_deceased', 'more', 'hid']), birth_year: p.birth_date?.slice(0, 4) ?? null, death_year: p.death_date?.slice(0, 4) ?? null })),
     edges: edges.filter((e) => keep.has(e.parent_id) && keep.has(e.child_id)),
     partnerships: pairs.filter((p) => keep.has(p.person_a) && keep.has(p.person_b)),
   };
@@ -176,16 +180,16 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
     if (!side) continue;
     const mine = mineOf(l, side), holder = await isGrantor(db, l, side, actorId);
     const a = await db.prepare('SELECT status, expires_at FROM link_access WHERE link_id = ?1 AND account_id = ?2').bind(l.id, actorId).first();
-    const access = a?.status === 'approved' ? (a.expires_at > t ? 'full' : 'base') : a?.status === 'pending' || a?.expires_at === '0' ? 'pending' : holder ? 'base' : null;
-    links.push({ id: l.id, viewerPerson: mine.person, sourcePerson: mine.otherPerson, sourceName: side === 'v' ? l.sname : l.vname, mine: holder ? 1 : 0, access });
+    const access = a?.status === 'approved' ? (a.expires_at > t ? 'full' : 'base') : a?.status === 'pending' || a?.expires_at === '0' ? 'pending' : 'base';
+    links.push({ id: l.id, viewerPerson: mine.person, sourcePerson: mine.otherPerson, sourceName: side === 'v' ? l.sname : l.vname, mine: holder ? 1 : 0, access, until: access === 'full' ? a.expires_at : null });
   }
   const waiting = await all(`SELECT l.id, t.name AS sourceName FROM tree_links l JOIN family_trees t ON t.id = l.source_tree WHERE l.viewer_tree = ?1 AND l.requested_by = ?2 AND l.status = 'pending'`, treeId, actorId);
   const mem = (tree) => `EXISTS (SELECT 1 FROM memberships x WHERE x.tree_id = ${tree} AND x.account_id = a.account_id AND x.status = 'active')`;
   const mineRows = await all(`SELECT l.id AS linkId, a.account_id AS accountId, c.email AS who, a.status, a.expires_at AS until FROM link_access a JOIN tree_links l ON l.id = a.link_id JOIN accounts c ON c.id = a.account_id
-    WHERE l.status = 'active' AND ((l.viewer_tree = ?1 AND l.requested_by = ?2 AND ${mem('l.viewer_tree')}) OR (l.source_tree = ?1 AND ?3 = 1 AND ${mem('l.source_tree')})) AND a.account_id <> ?2`, treeId, actorId, ownerMe);
+    WHERE l.status = 'active' AND (l.viewer_tree = ?1 OR l.source_tree = ?1) AND ?3 = 1 AND ${mem('?1')} AND a.account_id <> ?2`, treeId, actorId, ownerMe);
   const inbox = mineRows.filter((r) => r.status === 'pending' || r.until === '0');
   const granted = mineRows.filter((r) => r.status === 'approved');
-  let history = [];
+  let history = [], codes = [];
   if (ownerMe) {
     inbox.push(...(await all(`SELECT l.id AS linkId, t.name AS who, p.display_name AS person, COALESCE(c.display_name || ' · ', '') || c.email AS byWho FROM tree_links l JOIN family_trees t ON t.id = l.viewer_tree
       LEFT JOIN people p ON p.id = l.source_person LEFT JOIN accounts c ON c.id = l.requested_by WHERE l.source_tree = ?1 AND l.status = 'pending'`, treeId)));
@@ -196,8 +200,12 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
     } catch { /* tabel link_copies belum ada: jangan matikan seluruh daftar */ }
     history = await all(`SELECT c.email AS who, b.email AS byWho, e.action, e.created_at AS at FROM audit_events e JOIN accounts c ON c.id = e.target_id LEFT JOIN accounts b ON b.id = e.actor_id
       WHERE e.tree_id = ?1 AND e.action LIKE 'link.grant%' ORDER BY e.created_at DESC LIMIT 30`, treeId);
+    codes = await all(`SELECT p.display_name AS person, k.used, k.expires_at AS until,
+      (SELECT created_at FROM audit_events WHERE tree_id = ?1 AND action = 'link.code_create' AND target_id = k.code_hash) AS at,
+      (SELECT COALESCE(c.display_name, c.email) FROM audit_events e JOIN accounts c ON c.id = e.actor_id WHERE e.tree_id = ?1 AND e.action = 'link.code_use' AND e.target_id = k.code_hash) AS byWho
+      FROM link_codes k JOIN people p ON p.id = k.person_id WHERE k.tree_id = ?1 ORDER BY k.expires_at DESC LIMIT 20`, treeId);
   }
-  return { ok: true, links, waiting, inbox, granted, incoming: [], history };
+  return { ok: true, codes, links, waiting, inbox, granted, incoming: [], history };
 }
 
 // Salin kartu: permanen, data lengkap, hanya orang di tampilan dasar pohon lawan. Diajukan Owner pohon tujuan, disetujui Owner pohon asal data.
@@ -233,8 +241,9 @@ export async function decideCopy(db, { copyId, actorId, action }) {
     const mine = await forTree(db, m.tree).all('SELECT * FROM people WHERE tree_id = ?1 AND archived_at IS NULL');
     const year = (d) => d?.slice(0, 4) ?? null, clash = (a, b) => a && b && a !== b;
     const map = new Map([[m.otherPerson, m.person]]);
+    const same = (p) => mine.find((x) => x.id !== m.person && x.display_name.trim() === p.display_name.trim() && !clash(x.gender, p.gender) && !clash(year(x.birth_date), year(p.birth_date)));
     for (const p of v.people.filter((p) => want.has(p.id))) {
-      const hit = mine.find((x) => x.id !== m.person && x.display_name.trim() === p.display_name.trim() && !clash(x.gender, p.gender) && !clash(year(x.birth_date), year(p.birth_date)));
+      const hit = same(p);
       if (hit) { map.set(p.id, hit.id); continue; }
       const id = newId();
       map.set(p.id, id);
@@ -242,7 +251,13 @@ export async function decideCopy(db, { copyId, actorId, action }) {
       q.push(db.prepare('INSERT INTO people (id, tree_id, created_by, display_name, gender, birth_date, birth_precision, death_date, death_precision, is_deceased, birth_visibility, source_note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)')
         .bind(id, m.tree, k.account_id, p.display_name, p.gender, p.birth_date, p.birth_precision, p.death_date, p.death_precision, p.is_deceased, p.birth_visibility, p.source_note));
     }
+    // orang tua yang sudah ada di pohon sendiri ikut disambung walau tidak dicentang
+    for (const e of v.edges.filter((e) => want.has(e.child_id) && !map.has(e.parent_id))) {
+      const p = v.people.find((x) => x.id === e.parent_id), hit = p && same(p);
+      if (hit) map.set(p.id, hit.id);
+    }
     for (const e of v.edges) {
+      if (!want.has(e.child_id) && !want.has(e.parent_id)) continue;
       const a = map.get(e.parent_id), b = map.get(e.child_id);
       if (a && b) q.push(db.prepare('INSERT OR IGNORE INTO parent_child_edges (id, tree_id, parent_id, child_id, relation_type, custom_label, parent_role) VALUES (?1,?2,?3,?4,?5,?6,?7)').bind(newId(), m.tree, a, b, e.relation_type, e.custom_label, e.parent_role));
     }
