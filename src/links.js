@@ -151,6 +151,7 @@ export async function readLinked(db, { tree, linkId, accountId, now = new Date()
   const holder = await isGrantor(db, l, side, accountId);
   const grant = row?.expires_at > sqlTime(now) ? row : null;
   const t = forTree(db, m.otherTree);
+  const member = !!(await getMembership(db, m.otherTree, accountId));
   let people, edges, pairs;
   if (grant) {
     people = await t.all('SELECT * FROM people WHERE tree_id = ?1 AND archived_at IS NULL');
@@ -163,7 +164,7 @@ export async function readLinked(db, { tree, linkId, accountId, now = new Date()
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
   return {
     ok: true, full: !!grant, expiresAt: grant?.expires_at ?? null, copied: done.results.flatMap((r) => JSON.parse(r.person_ids)), sourcePerson: m.otherPerson,
-    people: people.map((p) => ({ ...pick(p, ['id', 'display_name', 'gender', 'is_deceased', 'more', 'hid']), birth_year: p.birth_date?.slice(0, 4) ?? null, death_year: p.death_date?.slice(0, 4) ?? null })),
+    people: people.map((p) => ({ ...pick(p, ['id', 'display_name', 'gender', 'is_deceased', 'more', 'hid']), birth_year: p.birth_date?.slice(0, 4) ?? null, death_year: p.death_date?.slice(0, 4) ?? null, ...(member ? { birth_date: p.birth_date, death_date: p.death_date } : {}) })),
     edges: edges.filter((e) => keep.has(e.parent_id) && keep.has(e.child_id)),
     partnerships: pairs.filter((p) => keep.has(p.person_a) && keep.has(p.person_b)),
   };
@@ -189,16 +190,17 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
   }
   const waiting = await all(`SELECT l.id, t.name AS sourceName FROM tree_links l JOIN family_trees t ON t.id = l.source_tree WHERE l.viewer_tree = ?1 AND l.requested_by = ?2 AND l.status = 'pending'`, treeId, actorId);
   const mem = (tree) => `EXISTS (SELECT 1 FROM memberships x WHERE x.tree_id = ${tree} AND x.account_id = a.account_id AND x.status = 'active')`;
-  const mineRows = await all(`SELECT l.id AS linkId, a.account_id AS accountId, c.email AS who, a.status, a.expires_at AS until FROM link_access a JOIN tree_links l ON l.id = a.link_id JOIN accounts c ON c.id = a.account_id
+  const mineRows = await all(`SELECT l.id AS linkId, a.account_id AS accountId, c.email AS who, c.display_name AS dname, a.status, a.expires_at AS until FROM link_access a JOIN tree_links l ON l.id = a.link_id JOIN accounts c ON c.id = a.account_id
     WHERE l.status = 'active' AND (l.viewer_tree = ?1 OR l.source_tree = ?1) AND ?3 = 1 AND ${mem('?1')} AND a.account_id <> ?2`, treeId, actorId, ownerMe);
   const inbox = mineRows.filter((r) => r.status === 'pending' || r.until === '0');
   const granted = mineRows.filter((r) => r.status === 'approved');
   let history = [], codes = [];
   if (ownerMe) {
-    inbox.push(...(await all(`SELECT l.id AS linkId, t.name AS who, p.display_name AS person, COALESCE(c.display_name || ' · ', '') || c.email AS byWho FROM tree_links l JOIN family_trees t ON t.id = l.viewer_tree
+    inbox.push(...(await all(`SELECT l.id AS linkId, t.name AS who, p.display_name AS person, COALESCE(c.display_name || ' · ', '') || c.email AS byWho, c.display_name AS rname, c.email AS remail FROM tree_links l JOIN family_trees t ON t.id = l.viewer_tree
       LEFT JOIN people p ON p.id = l.source_person LEFT JOIN accounts c ON c.id = l.requested_by WHERE l.source_tree = ?1 AND l.status = 'pending'`, treeId)));
     try {
-      inbox.push(...(await all(`SELECT k.id AS copyId, t.name AS who, (SELECT group_concat(p.display_name, ', ') FROM people p WHERE p.id IN (SELECT value FROM json_each(k.person_ids))) AS names
+      inbox.push(...(await all(`SELECT k.id AS copyId, t.name AS who, (SELECT group_concat(p.display_name, ', ') FROM people p WHERE p.id IN (SELECT value FROM json_each(k.person_ids))) AS names,
+          (SELECT display_name FROM accounts WHERE id = k.account_id) AS rname, (SELECT email FROM accounts WHERE id = k.account_id) AS remail
         FROM link_copies k JOIN tree_links l ON l.id = k.link_id JOIN family_trees t ON t.id = CASE WHEN EXISTS (SELECT 1 FROM memberships x WHERE x.tree_id = l.viewer_tree AND x.account_id = k.account_id) THEN l.viewer_tree ELSE l.source_tree END
         WHERE k.status = 'pending' AND l.status = 'active' AND (CASE WHEN EXISTS (SELECT 1 FROM memberships x WHERE x.tree_id = l.viewer_tree AND x.account_id = k.account_id) THEN l.source_tree ELSE l.viewer_tree END) = ?1`, treeId)));
     } catch { /* tabel link_copies belum ada: jangan matikan seluruh daftar */ }
@@ -211,14 +213,22 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
   }
   const logs = [], past = [];
   if (ownerMe) {
-    const rowsAll = await all(`SELECT l.id, l.status, vt.name AS vname, st.name AS sname, l.viewer_tree, l.source_tree FROM tree_links l JOIN family_trees vt ON vt.id = l.viewer_tree JOIN family_trees st ON st.id = l.source_tree
+    const rowsAll = await all(`SELECT l.id, l.status, vt.name AS vname, st.name AS sname, l.viewer_tree, l.source_tree, l.requested_by FROM tree_links l JOIN family_trees vt ON vt.id = l.viewer_tree JOIN family_trees st ON st.id = l.source_tree
       WHERE l.viewer_tree = ?1 OR l.source_tree = ?1`, treeId);
     for (const l of rowsAll) {
       if (l.status === 'revoked') past.push({ id: l.id, other: l.viewer_tree === treeId ? l.source_tree : l.viewer_tree, sourceName: l.viewer_tree === treeId ? l.sname : l.vname });
       const ev = await all(`SELECT COALESCE(c.email, c.display_name) AS who, c.display_name AS dname, e.action, e.created_at AS at, substr(e.target_id, instr(e.target_id, ':') + 1) AS target,
-        EXISTS (SELECT 1 FROM memberships x WHERE x.tree_id = ?4 AND x.account_id = e.actor_id AND x.role = 'owner') AS mine
+        EXISTS (SELECT 1 FROM memberships x WHERE x.tree_id = ?4 AND x.account_id = e.actor_id AND x.role = 'owner') AS mine,
+        (SELECT group_concat(p.display_name, ', ') FROM link_copies k, json_each(k.person_ids) j JOIN people p ON p.id = j.value WHERE k.id = substr(e.target_id, instr(e.target_id, ':') + 1)) AS names
         FROM audit_events e LEFT JOIN accounts c ON c.id = e.actor_id WHERE e.tree_id IN (?1, ?2) AND (e.target_id = ?3 OR e.target_id LIKE ?3 || ':%') ORDER BY e.created_at DESC LIMIT 50`, l.viewer_tree, l.source_tree, l.id, treeId);
-      logs.push(...ev.map((e) => ({ linkId: l.id, other: l.viewer_tree === treeId ? l.source_tree : l.viewer_tree, dname: e.dname, name: l.viewer_tree === treeId ? l.sname : l.vname, self: e.action.startsWith('link.grant') && e.mine && e.target === actorId ? 1 : 0, who: e.who, action: e.action, at: e.at, mine: e.mine })));
+      // peminta: akun salinan, akun yang meminta lihat, atau yang memasukkan kode
+      for (const e of ev) {
+        const rid = e.action.startsWith('link.copy_') ? (await db.prepare('SELECT account_id FROM link_copies WHERE id = ?1').bind(e.target).first())?.account_id
+          : e.action.startsWith('link.grant_') ? e.target : l.requested_by;
+        const r = rid && (await db.prepare('SELECT display_name, email FROM accounts WHERE id = ?1').bind(rid).first());
+        if (r) { e.rname = r.display_name; e.remail = r.email; }
+      }
+      logs.push(...ev.map((e) => ({ names: e.names, rname: e.rname, remail: e.remail, linkId: l.id, other: l.viewer_tree === treeId ? l.source_tree : l.viewer_tree, dname: e.dname, name: l.viewer_tree === treeId ? l.sname : l.vname, self: e.action.startsWith('link.grant') && e.mine && e.target === actorId ? 1 : 0, who: e.who, action: e.action, at: e.at, mine: e.mine })));
     }
   }
   return { ok: true, logs, past, codes, links, waiting, inbox, granted, incoming: [], history };
@@ -233,10 +243,11 @@ export async function requestCopy(db, { tree, linkId, actorId, personIds }) {
   const allowed = new Set((await baseView(db, m.otherTree, m.otherPerson)).people.map((p) => p.id).filter((i) => i !== m.otherPerson));
   const ids = [...new Set(Array.isArray(personIds) ? personIds : [])].filter((i) => allowed.has(i));
   if (!ids.length) return fail('person_not_found');
+  const copyId = newId();
   await db.batch([
     db.prepare("DELETE FROM link_copies WHERE link_id = ?1 AND account_id = ?2 AND status = 'pending'").bind(linkId, actorId),
-    db.prepare('INSERT INTO link_copies (id, link_id, account_id, person_ids) VALUES (?1,?2,?3,?4)').bind(newId(), linkId, actorId, JSON.stringify(ids)),
-    log(db, m.otherTree, actorId, 'link.copy_request', linkId),
+    db.prepare('INSERT INTO link_copies (id, link_id, account_id, person_ids) VALUES (?1,?2,?3,?4)').bind(copyId, linkId, actorId, JSON.stringify(ids)),
+    log(db, m.otherTree, actorId, 'link.copy_request', `${linkId}:${copyId}`),
   ]);
   return { ok: true };
 }
@@ -282,6 +293,6 @@ export async function decideCopy(db, { copyId, actorId, action }) {
       if (a && b) q.push(db.prepare('INSERT INTO partnerships (id, tree_id, person_a, person_b, status) SELECT ?1,?2,?3,?4,?5 WHERE NOT EXISTS (SELECT 1 FROM partnerships WHERE tree_id = ?2 AND ((person_a = ?3 AND person_b = ?4) OR (person_a = ?4 AND person_b = ?3)))').bind(newId(), m.tree, a, b, s.status));
     }
   }
-  await db.batch([...q, log(db, m.otherTree, actorId, `link.copy_${action}`, l.id)]);
+  await db.batch([...q, log(db, m.otherTree, actorId, `link.copy_${action}`, `${l.id}:${k.id}`)]);
   return { ok: true, copied };
 }
