@@ -54,7 +54,7 @@ export async function listProposals(db, { treeId, actorId, now = new Date() }) {
   const manager = can(m.role, 'proposal.decide');
   const own = manager ? '' : ' AND p.proposer_id = ?2';
   const own2 = manager ? [] : [actorId];
-  const cols = 'p.*, a.display_name AS proposer_name, d.display_name AS decider_name';
+  const cols = 'p.*, a.display_name AS proposer_name, d.display_name AS decider_name, a.email AS proposer_email, d.email AS decider_email';
   const from = 'FROM proposals p JOIN accounts a ON a.id = p.proposer_id LEFT JOIN accounts d ON d.id = p.decided_by';
   const pending = await t.all(`SELECT ${cols} ${from} WHERE p.tree_id = ?1 AND p.status = 'pending'${own} ORDER BY p.created_at, p.id`, own2);
   const history = await t.all(`SELECT ${cols} ${from} WHERE p.tree_id = ?1 AND p.status <> 'pending'${own} ORDER BY COALESCE(p.decided_at, p.created_at) DESC, p.id LIMIT ${HISTORY_LIMIT}`, own2);
@@ -95,7 +95,7 @@ export async function listProposals(db, { treeId, actorId, now = new Date() }) {
     else if (after?.new_person) shownAfter = { ...after, new_person: mask(after.new_person, null, viewer, now) };
     return {
       id: r.id, kind: r.kind, status: r.status, mine: r.proposer_id === actorId,
-      proposerName: r.proposer_name || 'Anggota', decidedByName: r.decider_name || null,
+      proposerName: r.proposer_name || 'Anggota', decidedByName: r.decider_name || null, ...(manager ? { proposerEmail: r.proposer_email, decidedByEmail: r.decider_email } : {}),
       createdAt: r.created_at, expiresAt: r.expires_at, decidedAt: r.decided_at ?? null,
       rejectionReason: r.rejection_reason ?? null, sourceNote: r.source_note ?? null,
       targetPersonId: r.target_person_id ?? null, newPersonId: r.new_person_id ?? null,

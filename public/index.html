@@ -943,8 +943,8 @@ const WARN={death_before_birth:'Tahun wafat sebelum tahun lahir.',age_over_120:'
 const yearOk=v=>/^\d{4}$/.test(v);
 const errMsg=e=>e&&e.code?(ERR[e.code]||'Gagal menyimpan ('+e.code+')'):'Tidak bisa terhubung ke server';
 async function http(path,opt={}){
-if(S.tid&&/^\/api\/(links|copies)\//.test(path))opt={...opt,headers:{...(opt.headers||{}),'x-tree':String(S.tid)}};
-const r=await fetch(path,{credentials:'same-origin',...opt,headers:opt.body?{'content-type':'application/json'}:undefined});
+if(S.tid&&/^\/api\/(links|copies)\//.test(path))opt={...opt,headers:{'x-tree':String(S.tid),...(opt.headers||{})}};
+const r=await fetch(path,{credentials:'same-origin',...opt,headers:{...(opt.headers||{}),...(opt.body?{'content-type':'application/json'}:{})}});
 let j={};try{j=await r.json();}catch(x){}
 if(r.status===401&&S.acc){S.acc=null;S.tid=null;S.trees=null;S.hmem={};S.hx={};S.people={};S.par=[];S.sp=[];tab('beranda');hdr();toast('Sesi habis, masuk lagi');}
 return{status:r.status,j};}
@@ -958,7 +958,7 @@ j.partnerships.forEach(s=>{const o={id:s.id,a:s.a,b:s.b,t:s.status==='unknown'?'
 S.role=j.role;S.boot=j.bootstrap;S.me=j.me;S.tid=j.tree.id;S.tname=j.tree.name;}
 const pget=p=>(S.pre||{})[p]||http(p);
 async function prefetch(tid){
-const pre={},get=async p=>{try{const x=await http(p);pre[p]=x;return x;}catch(e){}};
+const pre={},get=async p=>{try{const x=await http(p,{headers:{'x-tree':String(tid)}});pre[p]=x;return x;}catch(e){}};
 await Promise.all([get('/api/trees/'+tid+'/proposals'),get('/api/trees/'+tid+'/links').then(x=>x&&x.status===200&&Promise.all(x.j.links.map(l=>get('/api/links/'+l.id))))]);
 return pre;}
 async function reload(){const tid=S.tid,r=await http('/api/trees/'+tid);if(r.status!==200)throw{code:r.j.code||'error'};
