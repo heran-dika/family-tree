@@ -14,6 +14,7 @@ const log = (db, tree, actorId, action, targetId) => auditStmt(forTree(db, tree)
 const owners = async (db, tree) => (await db.prepare("SELECT account_id FROM memberships WHERE tree_id = ?1 AND role = 'owner' AND status = 'active'").bind(tree).all()).results.map((r) => r.account_id);
 
 // Sisi akun ini pada tautan: v = pohon pemasuk kode, s = pohon pembuat kode. Tautan mati kalau salah satu pemegang izin sudah tidak aktif.
+const dateAs = (d, pr) => (!d || pr === 'unknown' ? null : pr === 'approx' ? d.slice(0, 4) : d);
 async function sideOf(db, l, acc, tree) {
   const v = await getMembership(db, l.viewer_tree, acc), s = await getMembership(db, l.source_tree, acc);
   const side = tree === l.source_tree && s ? 's' : v ? 'v' : s ? 's' : null;
@@ -132,10 +133,13 @@ async function baseView(db, tree, person) {
   const shown = new Set([...kids, ...down]);
   const keep = new Set([...parents, ...shown, ...[...parents, ...shown].map((id) => lastSpouse(allPairs, id)).filter(Boolean)]);
   const people = await t.all('SELECT * FROM people WHERE tree_id = ?1 AND archived_at IS NULL');
-  const more = new Set(), hid = new Set(edges.filter((e) => shown.has(e.child_id) && !keep.has(e.parent_id)).map((e) => e.child_id));
-  for (const e of edges) if (keep.has(e.child_id) && !keep.has(e.parent_id)) more.add(e.child_id);
+  const up = new Set(), dn = new Set(), hid = new Set(edges.filter((e) => shown.has(e.child_id) && !keep.has(e.parent_id)).map((e) => e.child_id));
+  for (const e of edges) {
+    if (keep.has(e.child_id) && !keep.has(e.parent_id)) up.add(e.child_id);
+    if (keep.has(e.parent_id) && !keep.has(e.child_id)) dn.add(e.parent_id);
+  }
   return {
-    people: people.filter((p) => keep.has(p.id)).map((p) => ({ ...p, more: more.has(p.id), hid: hid.has(p.id) })),
+    people: people.filter((p) => keep.has(p.id)).map((p) => ({ ...p, up: up.has(p.id), dn: dn.has(p.id), hid: hid.has(p.id) })),
     edges: edges.filter((e) => shown.has(e.child_id) && keep.has(e.parent_id)),
     pairs: allPairs.filter((s) => keep.has(s.person_a) && keep.has(s.person_b)),
   };
@@ -164,7 +168,7 @@ export async function readLinked(db, { tree, linkId, accountId, now = new Date()
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
   return {
     ok: true, full: !!grant, expiresAt: grant?.expires_at ?? null, copied: done.results.flatMap((r) => JSON.parse(r.person_ids)), sourcePerson: m.otherPerson,
-    people: people.map((p) => ({ ...pick(p, ['id', 'display_name', 'gender', 'is_deceased', 'more', 'hid']), birth_year: p.birth_date?.slice(0, 4) ?? null, death_year: p.death_date?.slice(0, 4) ?? null, ...(member ? { birth_date: p.birth_date, death_date: p.death_date } : {}) })),
+    people: people.map((p) => ({ ...pick(p, ['id', 'display_name', 'gender', 'is_deceased', 'up', 'dn', 'hid']), birth_year: p.birth_date?.slice(0, 4) ?? null, death_year: p.death_date?.slice(0, 4) ?? null, ...(member ? { birth_date: dateAs(p.birth_date, p.birth_precision), death_date: dateAs(p.death_date, p.death_precision) } : {}) })),
     edges: edges.filter((e) => keep.has(e.parent_id) && keep.has(e.child_id)),
     partnerships: pairs.filter((p) => keep.has(p.person_a) && keep.has(p.person_b)),
   };
