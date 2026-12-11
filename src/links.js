@@ -98,7 +98,8 @@ export async function decideAccess(db, { tree, linkId, actorId, accountId, actio
   const l = await getLink(db, linkId);
   const side = l && (await sideOf(db, l, actorId, tree));
   const selfStop = action === 'revoke' && (accountId === '__self' || accountId === actorId);
-  if (!side || (!selfStop && !(await isGrantor(db, l, side, actorId)))) return fail('forbidden');
+  const selfOpen = !!side && action === 'full' && (accountId === '__self' || accountId === actorId) && !!(await getMembership(db, mineOf(l, side).otherTree, actorId));
+  if (!side || (!selfStop && !selfOpen && !(await isGrantor(db, l, side, actorId)))) return fail('forbidden');
   if (!['base', 'full', 'reject', 'revoke'].includes(action)) return fail('invalid_action');
   const target = accountId === '__self' || !accountId ? actorId : accountId;
   const m = mineOf(l, side);
@@ -148,7 +149,7 @@ export async function readLinked(db, { tree, linkId, accountId, now = new Date()
   const m = mineOf(l, side);
   const row = await db.prepare("SELECT expires_at FROM link_access WHERE link_id = ?1 AND account_id = ?2 AND status = 'approved'").bind(linkId, accountId).first();
   const holder = await isGrantor(db, l, side, accountId);
-  const grant = (await getMembership(db, m.otherTree, accountId)) ? {} : row?.expires_at > sqlTime(now) ? row : null;
+  const grant = row?.expires_at > sqlTime(now) ? row : null;
   const t = forTree(db, m.otherTree);
   let people, edges, pairs;
   if (grant) {
@@ -183,8 +184,8 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
     const mine = mineOf(l, side), holder = await isGrantor(db, l, side, actorId);
     const a = await db.prepare('SELECT status, expires_at FROM link_access WHERE link_id = ?1 AND account_id = ?2').bind(l.id, actorId).first();
     const member = await getMembership(db, mine.otherTree, actorId);
-    const access = member ? 'full' : a?.status === 'approved' ? (a.expires_at > t ? 'full' : 'base') : a?.status === 'pending' || a?.expires_at === '0' ? 'pending' : 'base';
-    links.push({ id: l.id, viewerPerson: mine.person, sourcePerson: mine.otherPerson, sourceName: side === 'v' ? l.sname : l.vname, mine: holder ? 1 : 0, access, until: access === 'full' && !member ? a.expires_at : null, other: mine.otherTree });
+    const access = a?.status === 'approved' ? (a.expires_at > t ? 'full' : 'base') : a?.status === 'pending' || a?.expires_at === '0' ? 'pending' : 'base';
+    links.push({ id: l.id, viewerPerson: mine.person, sourcePerson: mine.otherPerson, sourceName: side === 'v' ? l.sname : l.vname, mine: holder ? 1 : 0, access, until: access === 'full' ? a.expires_at : null, member: member ? 1 : 0, other: mine.otherTree });
   }
   const waiting = await all(`SELECT l.id, t.name AS sourceName FROM tree_links l JOIN family_trees t ON t.id = l.source_tree WHERE l.viewer_tree = ?1 AND l.requested_by = ?2 AND l.status = 'pending'`, treeId, actorId);
   const mem = (tree) => `EXISTS (SELECT 1 FROM memberships x WHERE x.tree_id = ${tree} AND x.account_id = a.account_id AND x.status = 'active')`;
