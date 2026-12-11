@@ -97,7 +97,8 @@ export async function requestAccess(db, { tree, linkId, actorId }) {
 export async function decideAccess(db, { tree, linkId, actorId, accountId, action, now = new Date() }) {
   const l = await getLink(db, linkId);
   const side = l && (await sideOf(db, l, actorId, tree));
-  if (!side || !(await isGrantor(db, l, side, actorId))) return fail('forbidden');
+  const selfStop = action === 'revoke' && (accountId === '__self' || accountId === actorId);
+  if (!side || (!selfStop && !(await isGrantor(db, l, side, actorId)))) return fail('forbidden');
   if (!['base', 'full', 'reject', 'revoke'].includes(action)) return fail('invalid_action');
   const target = accountId === '__self' || !accountId ? actorId : accountId;
   const m = mineOf(l, side);
