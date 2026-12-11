@@ -14,8 +14,9 @@ const log = (db, tree, actorId, action, targetId) => auditStmt(forTree(db, tree)
 const owners = async (db, tree) => (await db.prepare("SELECT account_id FROM memberships WHERE tree_id = ?1 AND role = 'owner' AND status = 'active'").bind(tree).all()).results.map((r) => r.account_id);
 
 // Sisi akun ini pada tautan: v = pohon pemasuk kode, s = pohon pembuat kode. Tautan mati kalau salah satu pemegang izin sudah tidak aktif.
-async function sideOf(db, l, acc) {
-  const side = (await getMembership(db, l.viewer_tree, acc)) ? 'v' : (await getMembership(db, l.source_tree, acc)) ? 's' : null;
+async function sideOf(db, l, acc, tree) {
+  const v = await getMembership(db, l.viewer_tree, acc), s = await getMembership(db, l.source_tree, acc);
+  const side = tree === l.source_tree && s ? 's' : v ? 'v' : s ? 's' : null;
   if (!side || l.status !== 'active') return null;
   if (!(await getMembership(db, l.viewer_tree, l.requested_by)) || !(await owners(db, l.source_tree)).length) return null;
   return side;
@@ -79,9 +80,9 @@ export async function decideLink(db, { linkId, actorId, action }) {
 }
 
 // Anggota (bukan pemegang izin) meminta; pemegang izin sisinya yang memutuskan.
-export async function requestAccess(db, { linkId, actorId }) {
+export async function requestAccess(db, { tree, linkId, actorId }) {
   const l = await getLink(db, linkId);
-  const side = l && (await sideOf(db, l, actorId));
+  const side = l && (await sideOf(db, l, actorId, tree));
   if (!side || (await isGrantor(db, l, side, actorId))) return fail('forbidden');
   await db.batch([
     db.prepare(`INSERT INTO link_access (id, link_id, account_id, status) VALUES (?1,?2,?3,'pending')
@@ -93,9 +94,9 @@ export async function requestAccess(db, { linkId, actorId }) {
 }
 
 // base | full (24 jam) | reject | revoke. Pemegang izin boleh memberi dirinya 24 jam (accountId = '__self').
-export async function decideAccess(db, { linkId, actorId, accountId, action, now = new Date() }) {
+export async function decideAccess(db, { tree, linkId, actorId, accountId, action, now = new Date() }) {
   const l = await getLink(db, linkId);
-  const side = l && (await sideOf(db, l, actorId));
+  const side = l && (await sideOf(db, l, actorId, tree));
   if (!side || !(await isGrantor(db, l, side, actorId))) return fail('forbidden');
   if (!['base', 'full', 'reject', 'revoke'].includes(action)) return fail('invalid_action');
   const target = accountId === '__self' || !accountId ? actorId : accountId;
@@ -139,14 +140,14 @@ async function baseView(db, tree, person) {
 }
 
 // Hasil dinormalkan untuk si pemanggil: sourcePerson = kartu penghubung di pohon lawan.
-export async function readLinked(db, { linkId, accountId, now = new Date() }) {
+export async function readLinked(db, { tree, linkId, accountId, now = new Date() }) {
   const l = await getLink(db, linkId);
-  const side = l && (await sideOf(db, l, accountId));
+  const side = l && (await sideOf(db, l, accountId, tree));
   if (!side) return fail('forbidden');
   const m = mineOf(l, side);
   const row = await db.prepare("SELECT expires_at FROM link_access WHERE link_id = ?1 AND account_id = ?2 AND status = 'approved'").bind(linkId, accountId).first();
   const holder = await isGrantor(db, l, side, accountId);
-  const grant = row?.expires_at > sqlTime(now) ? row : null;
+  const grant = (await getMembership(db, m.otherTree, accountId)) ? {} : row?.expires_at > sqlTime(now) ? row : null;
   const t = forTree(db, m.otherTree);
   let people, edges, pairs;
   if (grant) {
@@ -176,12 +177,13 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
     WHERE (l.viewer_tree = ?1 OR l.source_tree = ?1) AND l.status = 'active'`, treeId);
   const links = [];
   for (const l of rows) {
-    const side = await sideOf(db, l, actorId);
+    const side = await sideOf(db, l, actorId, treeId);
     if (!side) continue;
     const mine = mineOf(l, side), holder = await isGrantor(db, l, side, actorId);
     const a = await db.prepare('SELECT status, expires_at FROM link_access WHERE link_id = ?1 AND account_id = ?2').bind(l.id, actorId).first();
-    const access = a?.status === 'approved' ? (a.expires_at > t ? 'full' : 'base') : a?.status === 'pending' || a?.expires_at === '0' ? 'pending' : 'base';
-    links.push({ id: l.id, viewerPerson: mine.person, sourcePerson: mine.otherPerson, sourceName: side === 'v' ? l.sname : l.vname, mine: holder ? 1 : 0, access, until: access === 'full' ? a.expires_at : null });
+    const member = await getMembership(db, mine.otherTree, actorId);
+    const access = member ? 'full' : a?.status === 'approved' ? (a.expires_at > t ? 'full' : 'base') : a?.status === 'pending' || a?.expires_at === '0' ? 'pending' : 'base';
+    links.push({ id: l.id, viewerPerson: mine.person, sourcePerson: mine.otherPerson, sourceName: side === 'v' ? l.sname : l.vname, mine: holder ? 1 : 0, access, until: access === 'full' && !member ? a.expires_at : null, other: mine.otherTree });
   }
   const waiting = await all(`SELECT l.id, t.name AS sourceName FROM tree_links l JOIN family_trees t ON t.id = l.source_tree WHERE l.viewer_tree = ?1 AND l.requested_by = ?2 AND l.status = 'pending'`, treeId, actorId);
   const mem = (tree) => `EXISTS (SELECT 1 FROM memberships x WHERE x.tree_id = ${tree} AND x.account_id = a.account_id AND x.status = 'active')`;
@@ -210,20 +212,20 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
     const rowsAll = await all(`SELECT l.id, l.status, vt.name AS vname, st.name AS sname, l.viewer_tree, l.source_tree FROM tree_links l JOIN family_trees vt ON vt.id = l.viewer_tree JOIN family_trees st ON st.id = l.source_tree
       WHERE l.viewer_tree = ?1 OR l.source_tree = ?1`, treeId);
     for (const l of rowsAll) {
-      if (l.status === 'revoked') past.push({ id: l.id, sourceName: l.viewer_tree === treeId ? l.sname : l.vname });
-      const ev = await all(`SELECT COALESCE(c.email, c.display_name) AS who, e.action, e.created_at AS at, substr(e.target_id, instr(e.target_id, ':') + 1) AS target,
+      if (l.status === 'revoked') past.push({ id: l.id, other: l.viewer_tree === treeId ? l.source_tree : l.viewer_tree, sourceName: l.viewer_tree === treeId ? l.sname : l.vname });
+      const ev = await all(`SELECT COALESCE(c.email, c.display_name) AS who, c.display_name AS dname, e.action, e.created_at AS at, substr(e.target_id, instr(e.target_id, ':') + 1) AS target,
         EXISTS (SELECT 1 FROM memberships x WHERE x.tree_id = ?4 AND x.account_id = e.actor_id AND x.role = 'owner') AS mine
         FROM audit_events e LEFT JOIN accounts c ON c.id = e.actor_id WHERE e.tree_id IN (?1, ?2) AND (e.target_id = ?3 OR e.target_id LIKE ?3 || ':%') ORDER BY e.created_at DESC LIMIT 50`, l.viewer_tree, l.source_tree, l.id, treeId);
-      logs.push(...ev.map((e) => ({ linkId: l.id, name: l.viewer_tree === treeId ? l.sname : l.vname, self: e.action.startsWith('link.grant') && e.mine && e.target === actorId ? 1 : 0, who: e.who, action: e.action, at: e.at, mine: e.mine })));
+      logs.push(...ev.map((e) => ({ linkId: l.id, other: l.viewer_tree === treeId ? l.source_tree : l.viewer_tree, dname: e.dname, name: l.viewer_tree === treeId ? l.sname : l.vname, self: e.action.startsWith('link.grant') && e.mine && e.target === actorId ? 1 : 0, who: e.who, action: e.action, at: e.at, mine: e.mine })));
     }
   }
   return { ok: true, logs, past, codes, links, waiting, inbox, granted, incoming: [], history };
 }
 
 // Salin kartu: permanen, data lengkap, hanya orang di tampilan dasar pohon lawan. Diajukan Owner pohon tujuan, disetujui Owner pohon asal data.
-export async function requestCopy(db, { linkId, actorId, personIds }) {
+export async function requestCopy(db, { tree, linkId, actorId, personIds }) {
   const l = await getLink(db, linkId);
-  const side = l && (await sideOf(db, l, actorId));
+  const side = l && (await sideOf(db, l, actorId, tree));
   if (!side || !(await isOwner(db, mineOf(l, side).tree, actorId))) return fail('forbidden');
   const m = mineOf(l, side);
   const allowed = new Set((await baseView(db, m.otherTree, m.otherPerson)).people.map((p) => p.id).filter((i) => i !== m.otherPerson));

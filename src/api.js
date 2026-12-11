@@ -140,14 +140,15 @@ export async function handleApi(request, env, { now = new Date() } = {}) {
   if (!ID.test(id)) return json({ ok: false, code: 'not_found' }, 404);
 
   if (hit.name.startsWith('link')) {
+    const tree = request.headers.get('x-tree');
     if (hit.name === 'linknew' && method === 'GET') return reply(await listLinks(db, { treeId: id, actorId: me.id, now }));
-    if (hit.name === 'link' && method === 'GET') return reply(await readLinked(db, { linkId: id, accountId: me.id, now }));
+    if (hit.name === 'link' && method === 'GET') return reply(await readLinked(db, { linkId: id, accountId: me.id, tree, now }));
     const b = await needBody();
     if (b.bad) return json({ ok: false, code: b.bad }, b.status);
     if (hit.name === 'linkpeek') return reply(await peekLinkCode(db, { code: b.v.code, now }));
-    if (hit.name === 'linkcopy') return reply(await requestCopy(db, { linkId: id, actorId: me.id, personIds: b.v.personIds }));
+    if (hit.name === 'linkcopy') return reply(await requestCopy(db, { linkId: id, actorId: me.id, tree, personIds: b.v.personIds }));
     if (hit.name === 'linkcopyd') return reply(await decideCopy(db, { copyId: id, actorId: me.id, action: b.v.action }));
-    const base = { linkId: id, actorId: me.id, action: b.v.action };
+    const base = { linkId: id, actorId: me.id, tree, action: b.v.action };
     if (hit.name === 'linknew') return reply(await requestLink(db, { treeId: id, actorId: me.id, personId: b.v.personId, code: b.v.code, now }));
     if (hit.name === 'linkcode') return reply(await createLinkCode(db, { treeId: id, actorId: me.id, personId: b.v.personId, now }));
     if (hit.name === 'link') return reply(await decideLink(db, base));
