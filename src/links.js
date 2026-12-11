@@ -134,12 +134,15 @@ async function baseView(db, tree, person) {
   const keep = new Set([...parents, ...shown, ...[...parents, ...shown].map((id) => lastSpouse(allPairs, id)).filter(Boolean)]);
   const people = await t.all('SELECT * FROM people WHERE tree_id = ?1 AND archived_at IS NULL');
   const up = new Set(), dn = new Set(), hid = new Set(edges.filter((e) => shown.has(e.child_id) && !keep.has(e.parent_id)).map((e) => e.child_id));
-  for (const e of edges) {
+  // gembok pasangan: kartu tampil yang punya pasangan tersembunyi; orang yang sudah diarsipkan tidak dihitung
+  const alive = new Set(people.map((p) => p.id)), pt = new Set();
+  for (const s of allPairs) for (const [a, b] of [[s.person_a, s.person_b], [s.person_b, s.person_a]]) if (keep.has(a) && alive.has(b) && !keep.has(b)) pt.add(a);
+  for (const e of edges.filter((x) => alive.has(x.parent_id) && alive.has(x.child_id))) {
     if (keep.has(e.child_id) && !keep.has(e.parent_id)) up.add(e.child_id);
     if (keep.has(e.parent_id) && !keep.has(e.child_id)) dn.add(e.parent_id);
   }
   return {
-    people: people.filter((p) => keep.has(p.id)).map((p) => ({ ...p, up: up.has(p.id), dn: dn.has(p.id), hid: hid.has(p.id) })),
+    people: people.filter((p) => keep.has(p.id)).map((p) => ({ ...p, up: up.has(p.id), dn: dn.has(p.id), pt: pt.has(p.id), hid: hid.has(p.id) })),
     edges: edges.filter((e) => shown.has(e.child_id) && keep.has(e.parent_id)),
     pairs: allPairs.filter((s) => keep.has(s.person_a) && keep.has(s.person_b)),
   };
@@ -168,10 +171,18 @@ export async function readLinked(db, { tree, linkId, accountId, now = new Date()
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
   return {
     ok: true, full: !!grant, expiresAt: grant?.expires_at ?? null, copied: done.results.flatMap((r) => JSON.parse(r.person_ids)), sourcePerson: m.otherPerson,
-    people: people.map((p) => ({ ...pick(p, ['id', 'display_name', 'gender', 'is_deceased', 'up', 'dn', 'hid']), birth_year: p.birth_date?.slice(0, 4) ?? null, death_year: p.death_date?.slice(0, 4) ?? null, ...(member ? { birth_date: dateAs(p.birth_date, p.birth_precision), death_date: dateAs(p.death_date, p.death_precision) } : {}) })),
+    people: people.map((p) => ({ ...pick(p, ['id', 'display_name', 'gender', 'is_deceased', 'up', 'dn', 'pt', 'hid']), birth_year: p.birth_date?.slice(0, 4) ?? null, death_year: p.death_date?.slice(0, 4) ?? null, ...(member ? { birth_date: dateAs(p.birth_date, p.birth_precision), death_date: dateAs(p.death_date, p.death_precision) } : {}) })),
     edges: edges.filter((e) => keep.has(e.parent_id) && keep.has(e.child_id)),
     partnerships: pairs.filter((p) => keep.has(p.person_a) && keep.has(p.person_b)),
   };
+}
+
+// Ringkasan kartu poros untuk dicek Owner sebelum menyetujui sambungan.
+async function porosCard(db, tree, id) {
+  const p = await db.prepare('SELECT display_name, gender, birth_date FROM people WHERE tree_id = ?1 AND id = ?2').bind(tree, id).first();
+  const par = (await db.prepare(`SELECT q.display_name AS name FROM parent_child_edges e JOIN people q ON q.id = e.parent_id AND q.tree_id = e.tree_id
+    WHERE e.tree_id = ?1 AND e.child_id = ?2 AND q.archived_at IS NULL`).bind(tree, id).all()).results;
+  return { name: p?.display_name ?? '', year: p?.birth_date?.slice(0, 4) ?? null, gender: p?.gender ?? null, parents: par.map((r) => r.name) };
 }
 
 // Daftar untuk satu pohon, dari sisi pohon itu.
@@ -202,6 +213,10 @@ export async function listLinks(db, { treeId, actorId, now = new Date() }) {
   if (ownerMe) {
     inbox.push(...(await all(`SELECT l.id AS linkId, t.name AS who, p.display_name AS person, COALESCE(c.display_name || ' · ', '') || c.email AS byWho, c.display_name AS rname, c.email AS remail FROM tree_links l JOIN family_trees t ON t.id = l.viewer_tree
       LEFT JOIN people p ON p.id = l.source_person LEFT JOIN accounts c ON c.id = l.requested_by WHERE l.source_tree = ?1 AND l.status = 'pending'`, treeId)));
+    for (const x of inbox.filter((r) => r.linkId && !r.accountId)) {
+      const l = await getLink(db, x.linkId);
+      x.cmp = { mine: await porosCard(db, treeId, l.source_person), theirs: await porosCard(db, l.viewer_tree, l.viewer_person) };
+    }
     try {
       inbox.push(...(await all(`SELECT k.id AS copyId, t.name AS who, (SELECT group_concat(p.display_name, ', ') FROM people p WHERE p.id IN (SELECT value FROM json_each(k.person_ids))) AS names,
           (SELECT display_name FROM accounts WHERE id = k.account_id) AS rname, (SELECT email FROM accounts WHERE id = k.account_id) AS remail

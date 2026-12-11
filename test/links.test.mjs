@@ -109,3 +109,17 @@ test('daftar tetap jalan walau tabel link_copies belum ada', async () => {
   const r = await listLinks(db, { treeId: 'S', actorId: 'so' });
   assert.equal(r.ok, true);
 });
+
+test('gembok pasangan dan ringkasan poros untuk approval', async () => {
+  const { s, db } = world();
+  const { code } = await createLinkCode(db, { treeId: 'S', actorId: 'so', personId: 'herS' });
+  await requestLink(db, { treeId: 'I', actorId: 'io', personId: 'rina', code });
+  const x = (await listLinks(db, { treeId: 'S', actorId: 'so' })).inbox[0];
+  assert.deepEqual([x.cmp.mine.name, x.cmp.mine.parents.sort(), x.cmp.theirs.name, x.cmp.theirs.parents.sort()], ['herS', ['saleh', 'zaw'], 'rina', ['herI', 'iman']]);
+  s.exec("INSERT INTO people (id, tree_id, display_name) VALUES ('ex','S','ex')");
+  s.exec("INSERT INTO partnerships (id, tree_id, person_a, person_b, status) VALUES ('p1','S','yun','cucu','married'),('p2','S','yun','ex','divorced')");
+  await decideLink(db, { linkId: x.linkId, actorId: 'so', action: 'approve' });
+  const r = await readLinked(db, { linkId: x.linkId, accountId: 'io' });
+  assert.equal(r.people.find((p) => p.id === 'yun').pt, true);
+  assert.equal(r.people.find((p) => p.id === 'herS').up, false);
+});
