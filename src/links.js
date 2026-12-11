@@ -133,7 +133,7 @@ async function baseView(db, tree, person) {
   const keep = new Set([...parents, ...shown, ...[...parents, ...shown].map((id) => lastSpouse(allPairs, id)).filter(Boolean)]);
   const people = await t.all('SELECT * FROM people WHERE tree_id = ?1 AND archived_at IS NULL');
   const more = new Set(), hid = new Set(edges.filter((e) => shown.has(e.child_id) && !keep.has(e.parent_id)).map((e) => e.child_id));
-  for (const [a, b] of [...edges.map((e) => [e.parent_id, e.child_id]), ...allPairs.map((s) => [s.person_a, s.person_b])]) if (keep.has(a) !== keep.has(b)) more.add(keep.has(a) ? a : b);
+  for (const e of edges) if (keep.has(e.child_id) && !keep.has(e.parent_id)) more.add(e.child_id);
   return {
     people: people.filter((p) => keep.has(p.id)).map((p) => ({ ...p, more: more.has(p.id), hid: hid.has(p.id) })),
     edges: edges.filter((e) => shown.has(e.child_id) && keep.has(e.parent_id)),
