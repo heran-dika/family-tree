@@ -8,7 +8,7 @@
   "scope": "https://family-tree.herandik4.workers.dev/",
   "display": "standalone",
   "orientation": "any",
-  "theme_color": "#1f4172",
+  "theme_color": "#000000",
   "background_color": "#FDF0F0",
   "icons": [
     {
