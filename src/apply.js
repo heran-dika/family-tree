@@ -19,6 +19,7 @@ export const APPLY_KINDS = ['person_edit', 'person_create', 'partnership', 'pare
 
 // Anak (belum diarsipkan) yang HANYA punya orang tua ini. Bila anak masih punya orang tua lain, ia tetap menempel ke yang lain (sisi yang dihapus jadi "belum diketahui").
 // Anak yang akan yatim sepenuhnya menghalangi arsip supaya pohon tidak terputus (kecuali orang yang diarsipkan adalah placeholder).
+// (CHILD_SQL tidak dipakai lagi oleh arsip; dipertahankan untuk pemakai lain)
 const CHILD_SQL = 'SELECT 1 FROM parent_child_edges e JOIN people c ON c.id = e.child_id AND c.tree_id = e.tree_id WHERE e.tree_id = ?1 AND e.parent_id = ?2 AND c.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM parent_child_edges e2 JOIN people p2 ON p2.id = e2.parent_id AND p2.tree_id = e2.tree_id WHERE e2.tree_id = e.tree_id AND e2.child_id = e.child_id AND e2.parent_id <> e.parent_id AND p2.archived_at IS NULL)';
 
 // Hanya field ini yang boleh diubah lewat usulan. Pengaturan privasi (birth_visibility,
@@ -408,6 +409,27 @@ async function prepareEdge(t, { after, role, now, newPersonId = null }) {
   };
 }
 
+// Aturan hapus orang: pohon tidak boleh terputus dan tidak ada anak yang berdiri sendiri tanpa orang tua.
+// Terputus = sisa orang di komponen yang sama (relasi orang tua-anak dan pasangan) terpecah jadi lebih dari satu bagian.
+// Berdiri sendiri = anak yang orang tua satu-satunya adalah orang ini dan tidak punya pasangan atau anak.
+async function breaksTree(t, id) {
+  const alive = new Set((await t.all('SELECT id FROM people WHERE tree_id = ?1 AND archived_at IS NULL')).map((r) => r.id));
+  const adj = new Map([...alive].map((x) => [x, new Set()]));
+  const link = (a, b) => { if (alive.has(a) && alive.has(b) && a !== b) { adj.get(a).add(b); adj.get(b).add(a); } };
+  const edges = (await t.all('SELECT parent_id, child_id FROM parent_child_edges WHERE tree_id = ?1')).filter((e) => alive.has(e.parent_id) && alive.has(e.child_id));
+  for (const e of edges) link(e.parent_id, e.child_id);
+  for (const p of await t.all('SELECT person_a, person_b FROM partnerships WHERE tree_id = ?1')) link(p.person_a, p.person_b);
+  const walk = (from, skip) => { const seen = new Set([from]); const q = [from]; while (q.length) for (const n of adj.get(q.pop())) if (n !== skip && !seen.has(n)) { seen.add(n); q.push(n); } return seen; };
+  const comp = walk(id, null); comp.delete(id);
+  const pieces = []; const left = new Set(comp);
+  while (left.size) { const first = left.values().next().value; const piece = walk(first, id); piece.forEach((x) => left.delete(x)); pieces.push([...piece]); }
+  pieces.sort((a, b) => b.length - a.length);
+  const cut = pieces.slice(1).flat();
+  const alone = edges.filter((e) => e.parent_id === id && !edges.some((o) => o.child_id === e.child_id && o.parent_id !== id)
+    && ![...adj.get(e.child_id)].some((n) => n !== id)).map((e) => e.child_id);
+  return [...new Set([...cut, ...alone])];
+}
+
 async function prepare(t, { kind, after, targetPersonId, role, now, newPersonId = null }) {
   if (kind === 'archive') {
     // "Hapus orang" = arsip (hapus lunak, tercatat di audit). Profil yang tertaut ke akun atau punya anak tidak bisa.
@@ -418,8 +440,9 @@ async function prepare(t, { kind, after, targetPersonId, role, now, newPersonId 
     const tg = await loadTarget(t, targetPersonId);
     if (!tg.ok) return tg;
     if (await t.first('SELECT 1 AS x FROM account_person_links WHERE tree_id = ?1 AND person_id = ?2', [targetPersonId])) return fail('person_is_account');
-    if (tg.row.is_placeholder !== 1 && (await t.first(CHILD_SQL, [targetPersonId]))) return fail('has_children');
-    return { ok: true, kind, action: 'archive', v: {}, row: tg.row, id: targetPersonId, reason: rs === null ? null : rs.trim() || null, warnings: [] };
+    if (tg.row.is_placeholder !== 1 && (await breaksTree(t, targetPersonId)).length) return fail('would_disconnect');
+    const deg = (await t.first('SELECT (SELECT COUNT(*) FROM parent_child_edges WHERE tree_id = ?1 AND (parent_id = ?2 OR child_id = ?2)) + (SELECT COUNT(*) FROM partnerships WHERE tree_id = ?1 AND (person_a = ?2 OR person_b = ?2)) AS n', [targetPersonId])).n;
+    return { ok: true, kind, action: 'archive', deg, v: {}, row: tg.row, id: targetPersonId, reason: rs === null ? null : rs.trim() || null, warnings: [] };
   }
   if (kind === 'parent_child') return prepareEdge(t, { after, role, now, newPersonId });
   if (kind === 'partnership') {
@@ -563,8 +586,8 @@ function plan(t, p, { proposalId, actor, createdBy }) {
     const GA = guard(7, proposalId);
     return [
       t.stmt(
-        `UPDATE people SET archived_at = datetime('now'), version = version + 1, updated_at = datetime('now') WHERE tree_id = ?1 AND id = ?2 AND archived_at IS NULL AND (is_placeholder = 1 OR NOT EXISTS (${CHILD_SQL})) AND NOT EXISTS (SELECT 1 FROM account_person_links WHERE tree_id = ?1 AND person_id = ?2) AND ${G.sql}`,
-        [id, ...G.p]
+        `UPDATE people SET archived_at = datetime('now'), version = version + 1, updated_at = datetime('now') WHERE tree_id = ?1 AND id = ?2 AND archived_at IS NULL AND (SELECT COUNT(*) FROM parent_child_edges WHERE tree_id = ?1 AND (parent_id = ?2 OR child_id = ?2)) + (SELECT COUNT(*) FROM partnerships WHERE tree_id = ?1 AND (person_a = ?2 OR person_b = ?2)) = ?${3 + G.p.length} AND NOT EXISTS (SELECT 1 FROM account_person_links WHERE tree_id = ?1 AND person_id = ?2) AND ${G.sql}`,
+        [id, ...G.p, p.deg]
       ),
       t.stmt(
         `INSERT INTO audit_events (id, tree_id, actor_id, action, target_type, target_id, before_json, approval_note) SELECT ?3, ?1, ?4, 'person.archive', 'person', id, json_object('display_name', display_name, 'reason', ?6), ?5 FROM people WHERE tree_id = ?1 AND id = ?2 AND archived_at IS NOT NULL AND ${GA.sql}`,

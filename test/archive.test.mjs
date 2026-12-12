@@ -17,7 +17,7 @@ test('arsip anak daun: archived_at terisi, audit, versi naik', async () => {
 });
 test('ditolak: punya anak, profil akun, pohon lain, Viewer, Contributor, field asing', async () => {
   const e = env();
-  assert.equal((await arch(e, 'pa')).code, 'has_children'); assert.equal((await arch(e, 'me')).code, 'person_is_account');
+  assert.equal((await arch(e, 'pa')).code, 'would_disconnect'); assert.equal((await arch(e, 'me')).code, 'person_is_account');
   assert.equal((await arch(e, 'x')).code, 'target_not_found'); assert.equal((await arch(e, 'k1', 'v')).code, 'forbidden'); assert.equal((await arch(e, 'k1', 'c')).code, 'needs_proposal');
   assert.equal((await arch(e, 'k1', 'o', 't', { id: 'z' })).code, 'unknown_field'); assert.equal((await arch(e, 'k1', 'o', 't', { reason: 'x'.repeat(301) })).code, 'invalid_reason');
   assert.equal(e.p('pa').archived_at, null);
@@ -26,7 +26,7 @@ test('placeholder yang punya anak boleh diarsipkan; anaknya tetap', async () => 
   const e = env(); assert.equal((await arch(e, 'ph')).ok, true); assert.equal(e.p('k2').archived_at, null);
 });
 test('arsip anak terakhir lalu orang tuanya bisa diarsipkan', async () => {
-  const e = env(); assert.equal((await arch(e, 'pa')).code, 'has_children'); await arch(e, 'k1'); assert.equal((await arch(e, 'pa')).ok, true);
+  const e = env(); assert.equal((await arch(e, 'pa')).code, 'would_disconnect'); await arch(e, 'k1'); assert.equal((await arch(e, 'pa')).ok, true);
 });
 test('lewat usulan Contributor: Owner menyetujui, usulan lain pada orang itu jadi stale', async () => {
   const e = env(); const p = await createProposal(e.db, { treeId: 't', proposerId: 'c', kind: 'archive', targetPersonId: 'k1', after: {}, now });
@@ -45,5 +45,18 @@ test('anak yang masih punya orang tua lain: orang tuanya boleh dihapus, anak tet
   const e = env();
   e.sqlite.exec("INSERT INTO people(id,tree_id,display_name) VALUES ('ib','t','Ibu'); INSERT INTO parent_child_edges(id,tree_id,parent_id,child_id,relation_type,parent_role) VALUES ('e5','t','ib','k1','biological','mother')");
   assert.equal((await arch(e, 'pa')).ok, true); assert.ok(e.p('pa').archived_at); assert.equal(e.p('k1').archived_at, null);
-  assert.equal((await arch(e, 'ib')).code, 'has_children');
+  assert.equal((await arch(e, 'ib')).code, 'would_disconnect');
+});
+
+test('hapus orang tua boleh kalau anaknya masih tersambung lewat pasangan/anak; ditolak kalau memutus', async () => {
+  const e = env();
+  e.sqlite.exec(`INSERT INTO people(id,tree_id,display_name) VALUES ('sp','t','Suami'),('sg','t','Mertua'),('cu','t','Cucu'),('k3','t','Anak3'),('sp3','t','Menantu3');
+   INSERT INTO partnerships(id,tree_id,person_a,person_b,status) VALUES ('pp1','t','k1','sp','married'),('pp3','t','k3','sp3','married');
+   INSERT INTO parent_child_edges(id,tree_id,parent_id,child_id,relation_type,parent_role) VALUES ('e6','t','sg','sp','biological','father'),('e7','t','k1','cu','biological','mother'),('e8','t','pa','k3','biological','father');`);
+  // pa punya anak k1 (tersambung ke sg lewat suami) dan k3 (hanya tersambung ke menantu): k3+menantu terputus
+  assert.equal((await arch(e, 'pa')).code, 'would_disconnect');
+  await arch(e, 'sp3'); await arch(e, 'k3');
+  assert.equal((await arch(e, 'pa')).ok, true); assert.equal(e.p('k1').archived_at, null);
+  // sg (ayah suami) hanya tersambung lewat sp: menghapus sp membuat sg berdiri sendiri, jadi ditolak
+  assert.equal((await arch(e, 'sp')).code, 'would_disconnect');
 });
