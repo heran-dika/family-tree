@@ -122,4 +122,5 @@ test('gembok pasangan dan ringkasan poros untuk approval', async () => {
   const r = await readLinked(db, { linkId: x.linkId, accountId: 'io' });
   assert.equal(r.people.find((p) => p.id === 'yun').pt, true);
   assert.equal(r.people.find((p) => p.id === 'herS').up, false);
+  assert.equal(r.people.find((p) => p.id === 'yun').sc, 2);
 });

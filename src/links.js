@@ -168,10 +168,18 @@ export async function readLinked(db, { tree, linkId, accountId, now = new Date()
   const keep = new Set(people.map((p) => p.id));
   const done = await db.prepare(`SELECT person_ids FROM link_copies k WHERE k.link_id = ?1 AND k.status = 'approved' AND EXISTS
     (SELECT 1 FROM memberships x WHERE x.account_id = k.account_id AND x.tree_id = ?2 AND x.status = 'active')`).bind(linkId, m.tree).all();
+  // jumlah relasi total di pohon sebelah (tanpa nama): klien membandingkannya dengan data lokal untuk memutuskan gembok kartu kembar
+  const alive = new Set((await t.all('SELECT id FROM people WHERE tree_id = ?1 AND archived_at IS NULL')).map((r) => r.id));
+  const fe = (grant ? edges : (await t.all('SELECT * FROM parent_child_edges WHERE tree_id = ?1')).filter((e) => !e.archived_at)).filter((e) => alive.has(e.parent_id) && alive.has(e.child_id));
+  const fp = (grant ? pairs : (await t.all('SELECT * FROM partnerships WHERE tree_id = ?1')).filter((x) => !x.archived_at)).filter((x) => alive.has(x.person_a) && alive.has(x.person_b));
+  const cnt = {};
+  const inc = (id, k) => { (cnt[id] ??= { pc: 0, cc: 0, sc: 0 })[k]++; };
+  for (const e of fe) { inc(e.child_id, 'pc'); inc(e.parent_id, 'cc'); }
+  for (const x of fp) { inc(x.person_a, 'sc'); inc(x.person_b, 'sc'); }
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
   return {
     ok: true, full: !!grant, expiresAt: grant?.expires_at ?? null, copied: done.results.flatMap((r) => JSON.parse(r.person_ids)), sourcePerson: m.otherPerson,
-    people: people.map((p) => ({ ...pick(p, ['id', 'display_name', 'gender', 'is_deceased', 'up', 'dn', 'pt', 'hid']), birth_year: p.birth_date?.slice(0, 4) ?? null, death_year: p.death_date?.slice(0, 4) ?? null, ...(member ? { birth_date: dateAs(p.birth_date, p.birth_precision), death_date: dateAs(p.death_date, p.death_precision) } : {}) })),
+    people: people.map((p) => ({ ...pick(p, ['id', 'display_name', 'gender', 'is_deceased', 'up', 'dn', 'pt', 'hid']), pc: cnt[p.id]?.pc ?? 0, cc: cnt[p.id]?.cc ?? 0, sc: cnt[p.id]?.sc ?? 0, birth_year: p.birth_date?.slice(0, 4) ?? null, death_year: p.death_date?.slice(0, 4) ?? null, ...(member ? { birth_date: dateAs(p.birth_date, p.birth_precision), death_date: dateAs(p.death_date, p.death_precision) } : {}) })),
     edges: edges.filter((e) => keep.has(e.parent_id) && keep.has(e.child_id)),
     partnerships: pairs.filter((p) => keep.has(p.person_a) && keep.has(p.person_b)),
   };
